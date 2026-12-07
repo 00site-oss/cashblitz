@@ -53,7 +53,11 @@
       U.cpd = s.coinsPerDollar; U.stats = s;
       U.$('#ticker').innerHTML = s.feed.length ? s.feed.map(function (f) { return '<span>&#9733; <b>' + U.esc(f.username) + '</b> earned <b>' + U.c(f.coins) + '</b> coins on ' + U.esc(f.what) + ' · ' + U.ago(f.date) + '</span>'; }).join('') : '<span>Be the first to earn today!</span>';
       U.paint();
-    }).catch(function () {});
+    }).catch(function (e) {
+      var b = document.createElement('p'); b.className = 'msg err'; b.style.margin = '8px';
+      b.innerHTML = '<b>Backend error:</b> ' + U.esc(e.message);
+      U.$('#hdr').appendChild(b); U.$('#ticker').textContent = '';
+    });
   };
   U.paint = function () {
     var u = U.me;

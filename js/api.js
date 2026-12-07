@@ -1,6 +1,11 @@
 /* CashBlitz API layer (compact): talks to Google Apps Script when API_URL is set, otherwise runs the same core logic in this browser. */
 (function () {
   var CFG = window.CB_CONFIG || {};
+  // Built-in backend URL: used when config.js is missing/old. Set config.js API_URL to 'demo' to force demo mode.
+  var BUILTIN_API_URL = 'https://script.google.com/macros/s/AKfycbx5fwdrlVF9opwZCcwzHe6mpl6F3ICzsnUkcZeswfXDFqzmqUpDQpsJQOyGcpWS6bp_/exec';
+  if (!CFG.API_URL) CFG.API_URL = BUILTIN_API_URL;
+  if (CFG.API_URL === 'demo') CFG.API_URL = '';
+  window.CB_CONFIG = CFG;
   var TOKEN_KEY = 'cashblitz_c_token', DB_KEY = 'cashblitz_compact_db_v1';
 
   function sha256(ascii) {
@@ -132,8 +137,10 @@
     var body = {}; for (var k in params) body[k] = params[k];
     body.action = action; body.token = CB.token();
     if (CB.isLive) {
-      return fetch(CFG.API_URL, { method: 'POST', body: JSON.stringify(body) })
-        .then(function (r) { return r.json(); })
+      return fetch(CFG.API_URL, { method: 'POST', body: JSON.stringify(body), redirect: 'follow' })
+        .catch(function () { throw new Error('Cannot reach the Google Sheets backend. Open your Apps Script /exec URL in a browser to check it is deployed for Anyone.'); })
+        .then(function (r) { return r.text(); })
+        .then(function (t) { try { return JSON.parse(t); } catch (e) { throw new Error('Google Sheets backend did not answer with data. Check the Apps Script deployment (Execute as: Me, Access: Anyone) and deploy a New version.'); } })
         .then(function (res) { if (!res.ok) throw new Error(res.error || 'Server error'); return res.data; });
     }
     return new Promise(function (resolve, reject) {
