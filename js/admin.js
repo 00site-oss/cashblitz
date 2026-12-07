@@ -1,0 +1,286 @@
+/* CashBlitz compact admin panel */
+(function () {
+  var U = CB.ui, api = CB.api, $ = U.$, $$ = U.$$, esc = U.esc, T = U.table, box = U.box;
+  var pane, P = {}, cur = 'overview';
+  var MENU = [['overview', 'Overview'], ['users', 'Users'], ['withdrawals', 'Withdrawals', 'pendingCount'], ['walls', 'Offerwalls'], ['postbacks', 'Postback Log'], ['promos', 'Promo Codes'],
+    ['rewards', 'Rewards & Stock'], ['leaderboard', 'Leaderboard'], ['chat', 'Chat'], ['tickets', 'Tickets', 'openTickets'], ['settings', 'Settings'], ['logs', 'Admin Logs']];
+  var WCATS = ['tasks', 'offers', 'surveys', 'games', 'videos'];
+
+  U.boot('admin', 'admin').then(function () {
+    pane = $('#pane');
+    window.addEventListener('hashchange', route);
+    menu(); route();
+  }).catch(function () {});
+
+  function menu() {
+    return api('adminStats').then(function (s) {
+      $('#amenu').innerHTML = MENU.map(function (m) { var n = m[2] ? s[m[2]] : 0; return '<a href="#' + m[0] + '" data-m="' + m[0] + '"' + (m[0] === cur ? ' class="on"' : '') + '>' + m[1] + (n ? '<i>' + n + '</i>' : '') + '</a>'; }).join('') +
+        '<a href="app.html">&laquo; Member area</a>';
+      return s;
+    });
+  }
+  function route() {
+    var h = (location.hash || '#overview').slice(1).split('/');
+    cur = P[h[0]] ? h[0] : 'overview';
+    $$('.modal').forEach(function (m) { m.remove(); });
+    $$('[data-m]').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-m') === cur); });
+    pane.innerHTML = '<p class="muted">Loading...</p>';
+    try { P[cur](h[1]); } catch (e) { fail(e); }
+  }
+  function fail(e) { pane.innerHTML = '<p class="msg err">' + esc(e.message) + '</p>'; }
+  function opts(list, sel) { return list.map(function (o) { var v = Array.isArray(o) ? o[0] : o, l = Array.isArray(o) ? o[1] : o; return '<option value="' + esc(v) + '"' + (String(v) === String(sel) ? ' selected' : '') + '>' + esc(l) + '</option>'; }).join(''); }
+  function ulink(name, id) { return '<a href="#" data-user="' + esc(id) + '"><b>' + esc(name) + '</b></a>'; }
+  function bindUsers(root) { $$('[data-user]', root || pane).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); userModal(a.getAttribute('data-user')); }; }); }
+
+  // ---------- overview ----------
+  P.overview = function () {
+    menu().then(function (s) {
+      var max = Math.max.apply(null, s.chart.map(function (d) { return d.coins; }).concat([1]));
+      pane.innerHTML = '<div class="stat">' +
+        [['Members', U.c(s.members), ''], ['New today', s.newToday, ''], ['Online (15m)', s.online, ''], ['Offer coins today', U.c(s.offerCoinsToday), ''], ['Revenue today', '$' + s.revenueToday.toFixed(2), ''],
+          ['Pending withdrawals', s.pendingCount + ' · ' + U.usd(s.pendingCoins), s.pendingCount ? 'warn' : ''], ['Total paid', '$' + s.paidUsd.toFixed(2), ''], ['Coins owed (balances)', U.usd(s.owedCoins), 'warn'],
+          ['Faucet coins today', U.c(s.faucetCoinsToday), ''], ['Promo coins today', U.c(s.promoCoinsToday), ''], ['Flagged/muted/banned', s.flagged, s.flagged ? 'bad' : ''], ['Open tickets', s.openTickets, s.openTickets ? 'warn' : '']]
+          .map(function (x) { return '<div class="' + x[2] + '"><b>' + x[1] + '</b><span>' + x[0] + '</span></div>'; }).join('') + '</div>' +
+        box('<span>Offer coins — last 14 days</span>', '<div class="bb" style="padding-bottom:18px"><div class="chart">' + s.chart.map(function (d) {
+          var dd = new Date(d.day); return '<div style="height:' + Math.max(1, d.coins / max * 100) + '%" title="' + U.c(d.coins) + ' coins · ' + d.signups + ' signups"><span>' + (dd.getUTCMonth() + 1) + '/' + dd.getUTCDate() + '</span></div>';
+        }).join('') + '</div></div>') +
+        '<div class="row">' + box('<span>Offerwalls today</span>', T(['Wall', 'Coins credited'], Object.keys(s.walls).map(function (w) { return '<tr><td>' + esc(w) + '</td><td>' + U.c(s.walls[w]) + '</td></tr>'; }), 'No postbacks today.')) +
+        box('<span>Latest completions</span>', T(['When', 'Member', 'Offer', 'Coins'], s.recent.map(function (r) { return '<tr><td>' + U.ago(r.date) + '</td><td>' + esc(r.username) + '</td><td>' + esc(r.description) + '</td><td>' + U.coin(r.amount) + '</td></tr>'; }))) + '</div>' +
+        (CB.isLive ? '' : '<p class="msg info">Demo mode: everything is stored in this browser. Paste your Apps Script URL in js/config.js to go live.</p>');
+    }).catch(fail);
+  };
+
+  // ---------- users ----------
+  P.users = function () {
+    pane.innerHTML = box('<span>Users</span><form class="inl" id="uq"><input type="text" name="q" placeholder="username, email or ID"><select name="status">' + opts([['', 'All'], 'active', 'flagged', 'muted', 'banned', 'admin']) + '</select><button class="btn btn-y btn-xs">Search</button></form>', '<div id="ul"></div>');
+    function load() {
+      var d = U.fd($('#uq'));
+      api('adminUsers', d).then(function (l) {
+        $('#ul').innerHTML = T(['User', 'Email', 'Level', 'Balance', 'Lifetime', 'Status', 'Referrer', 'Joined', 'Last seen'], l.map(function (u) {
+          return '<tr class="click" data-user="' + esc(u.id) + '"><td><b>' + esc(u.username) + '</b> ' + (u.role === 'admin' ? U.bd('admin') : '') + '</td><td>' + esc(u.email) + '</td><td>' + u.level + '</td><td>' + U.c(u.balance) + '</td><td>' + U.c(u.lifetime) + '</td><td>' + U.bd(u.status) + '</td><td>' + esc(u.referrer || '—') + '</td><td>' + U.date(u.joined) + '</td><td>' + U.ago(u.lastLogin) + '</td></tr>';
+        }), 'No users found.');
+        bindUsers($('#ul'));
+      }).catch(fail);
+    }
+    $('#uq').onsubmit = function (e) { e.preventDefault(); load(); };
+    $('#uq').status.onchange = load;
+    load();
+  };
+  function userModal(id) {
+    var m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m);
+    m.onclick = function (e) { if (e.target === m) m.remove(); };
+    function draw(d) {
+      var u = d.user, t = d.totals;
+      m.innerHTML = '<div class="box"><div class="bh"><span>' + esc(u.username) + ' ' + U.lvl(u.level, u.role === 'admin') + ' ' + U.bd(u.status) + '</span><a href="#" id="mx">Close &times;</a></div><div class="bb"><div class="row">' +
+        '<div>' + [['User ID', '<span class="mono">' + esc(u.id) + '</span>'], ['Email', esc(u.email)], ['Joined', U.dt(u.joined)], ['Last seen', U.dt(u.lastLogin)], ['Referred by', esc(u.referrer || '—')], ['Balance', U.c(u.balance) + ' (' + U.usd(u.balance) + ')'], ['Lifetime', U.c(u.lifetime)]]
+          .map(function (k) { return '<div class="kv"><span>' + k[0] + '</span><b>' + k[1] + '</b></div>'; }).join('') + '</div>' +
+        '<div>' + [['Offers', t.offer], ['Faucet', t.faucet], ['Promo', t.promo], ['Referral', t.referral], ['Chargebacks', t.chargeback], ['Withdrawn', t.withdrawn]].map(function (k) { return '<div class="kv"><span>' + k[0] + '</span><b>' + U.c(k[1]) + '</b></div>'; }).join('') +
+          '<div class="kv"><span>Referrals</span><b>' + d.referrals.length + '</b></div></div>' +
+        '<form class="f" id="uf"><div class="g2"><label>Status<select name="status">' + opts(['active', 'flagged', 'muted', 'banned'], u.status) + '</select></label><label>Role<select name="role">' + opts(['member', 'admin'], u.role) + '</select></label></div>' +
+          '<div class="g2"><label>Adjust coins (+/−)<input type="number" name="amount" step="any" placeholder="e.g. 500 or -200"></label><label>Reason<input type="text" name="reason" placeholder="shown to member"></label></div>' +
+          '<label>Private admin note<textarea name="note" rows="2">' + esc(u.note) + '</textarea></label><label class="ck"><input type="checkbox" name="resetFaucet"> Reset faucet timer</label>' +
+          '<p class="msg hidden"></p><div><button class="btn btn-g" type="submit">Save</button></div></form></div></div>' +
+        box('<span>Transactions (latest 60)</span>', T(['Date', 'Type', 'Description', 'Coins', 'Status'], d.tx.map(function (x) { return '<tr><td>' + U.dt(x.date) + '</td><td>' + esc(x.type) + '</td><td>' + esc(x.description) + '</td><td>' + U.coin(x.amount) + '</td><td>' + U.bd(x.status) + '</td></tr>'; }))) +
+        '<div class="row">' + box('<span>Withdrawals</span>', T(['Date', 'Reward', 'Coins', 'Status'], d.withdrawals.map(function (w) { return '<tr><td>' + U.date(w.requested) + '</td><td>' + esc(w.rewardName) + '</td><td>' + U.c(w.coins) + '</td><td>' + U.bd(w.status) + '</td></tr>'; }))) +
+        box('<span>Referrals</span>', T(['User', 'Lifetime', 'Status'], d.referrals.map(function (r) { return '<tr><td>' + esc(r.username) + '</td><td>' + U.c(r.lifetime) + '</td><td>' + U.bd(r.status) + '</td></tr>'; }))) + '</div></div>';
+      $('#mx', m).onclick = function (e) { e.preventDefault(); m.remove(); };
+      $('#uf', m).onsubmit = function (e) {
+        e.preventDefault(); var f = U.fd(this), b = $('button', this), msg = $('.msg', this);
+        if (Number(f.amount) && !confirm('Adjust ' + f.amount + ' coins for ' + u.username + '?')) return;
+        f.userId = u.id; U.busy(b, true);
+        api('adminUpdateUser', f).then(function (d2) { draw(d2); U.say($('.msg', m), 'Saved.', 'ok'); if (cur === 'users') P.users(); }).catch(function (x) { U.busy(b, false); U.say(msg, x.message); });
+      };
+    }
+    m.innerHTML = '<div class="box"><div class="bb">Loading...</div></div>';
+    api('adminUser', { userId: id }).then(draw).catch(function (e) { m.remove(); U.err(e); });
+  }
+
+  // ---------- withdrawals ----------
+  P.withdrawals = function (st) {
+    st = st === undefined ? 'Pending' : st === 'All' ? '' : st;
+    api('adminWithdrawals', { status: st }).then(function (l) {
+      pane.innerHTML = box('<span>Withdrawals</span><span class="tabs" style="margin:0">' + ['Pending', 'Paid', 'Denied', 'All'].map(function (s) { return '<button type="button" data-s="' + s + '"' + ((s === 'All' ? '' : s) === st ? ' class="on"' : '') + '>' + s + '</button>'; }).join('') + '</span>',
+        T(['Requested', 'Member', 'Reward', 'Coins', 'Value', 'Send to', 'Member info', 'Status', ''], l.map(function (w) {
+          return '<tr><td>' + U.dt(w.requested) + '</td><td>' + ulink(w.username, w.userId) + '</td><td>' + esc(w.rewardName) + '</td><td>' + U.c(w.coins) + '</td><td><b>$' + w.usd.toFixed(2) + '</b></td>' +
+            '<td><span class="mono">' + esc(w.address || '—') + '</span>' + (w.note ? '<div class="muted">' + esc(w.note) + '</div>' : '') + '</td><td>' + U.bd(w.userStatus) + ' <span class="muted">life ' + U.c(w.userLifetime) + '</span></td><td>' + U.bd(w.status) + '</td>' +
+            '<td style="white-space:nowrap">' + (w.status === 'Pending' ? '<button class="btn btn-g btn-xs" data-pay="' + w.id + '">Pay</button> <button class="btn btn-r btn-xs" data-deny="' + w.id + '">Deny</button>' : '<button class="btn btn-w btn-xs" data-reopen="' + w.id + '">Reopen</button>') + '</td></tr>';
+        }), 'Nothing here.')) +
+        '<p class="muted">Pay = you have sent it (crypto/PayPal by hand). For gift cards, a matching code from Rewards &amp; Stock is attached automatically. Deny = coins go back to the member. The member gets an email either way.</p>';
+      $$('[data-s]').forEach(function (b) { b.onclick = function () { location.hash = 'withdrawals/' + b.getAttribute('data-s'); }; });
+      bindUsers();
+      function set(id, status, ask) {
+        var note = ask ? prompt(ask, '') : '';
+        if (note === null) return;
+        api('adminSetWithdrawal', { id: id, status: status, note: note }).then(function () { menu(); P.withdrawals(st || 'All'); }).catch(U.err);
+      }
+      $$('[data-pay]').forEach(function (b) { b.onclick = function () { set(b.getAttribute('data-pay'), 'Paid', 'Optional note for the member (TX hash / gift card code). Leave blank to auto-attach a stock code:'); }; });
+      $$('[data-deny]').forEach(function (b) { b.onclick = function () { set(b.getAttribute('data-deny'), 'Denied', 'Reason (shown to member):'); }; });
+      $$('[data-reopen]').forEach(function (b) { b.onclick = function () { if (confirm('Move back to Pending?')) set(b.getAttribute('data-reopen'), 'Pending'); }; });
+    }).catch(fail);
+  };
+
+  // ---------- offerwalls ----------
+  function pbBase(r) { return r.postbackBaseUrl || (window.CB_CONFIG && CB_CONFIG.API_URL) || '[YOUR APPS SCRIPT URL or RELAY URL]'; }
+  function pbUrl(base, w) { return base + (base.indexOf('?') >= 0 ? '&' : '?') + 'action=postback&wall=' + encodeURIComponent(w.id || 'WALL_ID') + '&key=' + (w.postbackKey || 'KEY_MADE_ON_SAVE') + (w.postbackParams ? '&' + w.postbackParams : ''); }
+  P.walls = function (openId) {
+    api('adminWalls').then(function (r) {
+      var base = pbBase(r);
+      pane.innerHTML = box('<span>Offerwalls</span><span class="inl"><select id="wp">' + opts(Object.keys(CB_WALL_PRESETS).map(function (k) { return [k, k === 'custom' ? 'Custom / other' : CB_WALL_PRESETS[k].name]; })) + '</select><button class="btn btn-g btn-xs" id="wadd" type="button">+ Add</button></span>',
+        T(['Wall', 'Category', 'Status', 'Postbacks', 'Errors', 'Coins credited', ''], r.walls.map(function (w) {
+          return '<tr><td><b style="color:' + esc(w.color) + '">' + esc(w.name) + '</b> <span class="muted">' + esc(w.id) + (w.wallUrl ? '' : ' · no link') + '</span></td><td>' + esc(w.category) + '</td><td>' + U.bd(w.active === 'true' ? 'on' : 'off') + '</td>' +
+            '<td>' + w.postbacks + '</td><td>' + (w.errors ? '<span class="neg">' + w.errors + '</span>' : 0) + '</td><td>' + U.c(w.earned) + '</td><td style="white-space:nowrap"><button class="btn btn-b btn-xs" data-we="' + esc(w.id) + '">Edit</button> <a class="btn btn-w btn-xs" href="#postbacks/' + esc(w.id) + '">Log</a> <button class="btn btn-r btn-xs" data-wd="' + esc(w.id) + '">&times;</button></td></tr>';
+        }), 'No offerwalls.')) + '<div id="wed"></div>' +
+        (CB.isLive ? '' : '<p class="msg info">Demo mode: real networks can\'t reach this browser. Use the Demo Wall or "Send test" to try the flow.</p>');
+      $('#wadd').onclick = function () { var k = $('#wp').value, pr = {}; Object.keys(CB_WALL_PRESETS[k]).forEach(function (f) { pr[f] = CB_WALL_PRESETS[k][f]; }); pr.id = k === 'custom' ? '' : k; pr.active = 'false'; editor(pr, true); };
+      $$('[data-we]').forEach(function (b) { b.onclick = function () { editor(r.walls.filter(function (w) { return w.id === b.getAttribute('data-we'); })[0], false); }; });
+      $$('[data-wd]').forEach(function (b) { b.onclick = function () { if (confirm('Delete this offerwall? Its postbacks will stop working.')) api('adminDeleteWall', { id: b.getAttribute('data-wd') }).then(function () { P.walls(); }).catch(U.err); }; });
+      if (openId) { var ow = r.walls.filter(function (w) { return w.id === openId; })[0]; if (ow) editor(ow, false); }
+
+      function editor(w, isNew) {
+        var preset = CB_WALL_PRESETS[w.id] || (isNew ? CB_WALL_PRESETS[$('#wp').value] : null);
+        function inp(n, l, extra) { return '<label>' + l + '<input type="text" name="' + n + '" value="' + esc(w[n] || '') + '"' + (extra || '') + '></label>'; }
+        $('#wed').innerHTML = box('<span>' + (isNew ? 'Add' : 'Edit') + ' offerwall: ' + esc(w.name || 'new') + '</span><a href="#" id="wx">Close &times;</a>', '<form class="f bb" id="wf">' +
+          (preset && preset.help ? '<p class="msg info">' + esc(preset.help) + '</p>' : '') +
+          '<div class="g3">' + inp('id', 'Wall ID (lowercase)', isNew ? '' : ' readonly') + inp('name', 'Display name') + '<label>Category<select name="category">' + opts(WCATS, w.category) + '</select></label></div>' +
+          '<div class="g3">' + inp('description', 'Short description') + inp('badge', 'Ribbon (HOT, +20%…)') + '<div class="g2">' + inp('color', 'Color') + inp('sort', 'Order') + '</div></div>' +
+          inp('wallUrl', 'Offerwall link — put {user_id} where the member ID goes', ' placeholder="https://network.com/wall?app=123&uid={user_id}"') +
+          '<div class="inl"><label class="ck"><input type="checkbox" name="active"' + (w.active === 'true' ? ' checked' : '') + '> Active</label><label class="ck"><input type="checkbox" name="embed"' + (w.embed !== 'false' ? ' checked' : '') + '> Show inside site (iframe)</label>' + (isNew ? '' : '<label class="ck"><input type="checkbox" name="newKey"> Make new postback key</label>') + '</div>' +
+          '<div class="cat">Postback</div>' + inp('postbackParams', 'Postback parameters (our_name={THEIR_MACRO}&…)') +
+          '<div class="g3">' + inp('paramUser', 'User param') + inp('paramTx', 'Transaction ID param') + inp('paramAmount', 'Coins param') + inp('amountMultiplier', 'Coins multiplier') + inp('paramPayout', 'Revenue ($) param') + inp('paramOffer', 'Offer name param') +
+          inp('paramStatus', 'Status param') + inp('reversalValues', 'Chargeback values (comma)') + inp('pendingValues', 'Pending values (comma)') + '</div>' +
+          '<div class="g3"><label>Hash<select name="hashAlgo">' + opts(r.algos, w.hashAlgo || 'none') + '</select></label>' + inp('hashParam', 'Hash param') + inp('hashTemplate', 'Hash formula e.g. {user}{rev}{secret}') + inp('secret', 'Secret key') + inp('successResponse', 'Reply on success') + '</div>' +
+          '<label>Postback URL — paste into the network:<code id="wurl" style="display:block;padding:6px;border:1px solid #ccc"></code></label>' +
+          '<p class="msg hidden"></p><div><button class="btn btn-g" type="submit">Save Offerwall</button></div></form>' +
+          (isNew ? '' : '<div class="bb" style="border-top:1px solid #ddd"><b>Send test postback</b> <span class="muted">(wall must be Active)</span><div class="inl" style="margin-top:4px"><input type="text" id="tu" placeholder="username" value="' + esc(U.me.username) + '"><input type="number" id="ta" value="100" style="width:90px"> coins ' +
+            '<button class="btn btn-b btn-xs" type="button" id="tc">Test credit</button><button class="btn btn-r btn-xs" type="button" id="tr">Test chargeback</button></div><pre id="tout" class="mono" style="white-space:pre-wrap;margin:6px 0 0"></pre></div>'), 'o');
+        var f = $('#wf');
+        function url() { var d = U.fd(f); $('#wurl').textContent = pbUrl(base, { id: d.id, postbackKey: w.postbackKey, postbackParams: d.postbackParams }); }
+        f.oninput = url; url();
+        $('#wx').onclick = function (e) { e.preventDefault(); $('#wed').innerHTML = ''; };
+        f.onsubmit = function (e) {
+          e.preventDefault(); var d = U.fd(f), b = $('button', f); U.busy(b, true);
+          api('adminSaveWall', { wall: d, isNew: isNew, newKey: !!d.newKey }).then(function () { P.walls(d.id.toLowerCase()); }).catch(function (x) { U.busy(b, false); U.say($('.msg', f), x.message); });
+        };
+        var lastTx = '';
+        function test(rev) {
+          api('adminTestPostback', { id: w.id, username: $('#tu').value, amount: $('#ta').value, reverse: rev, txid: rev ? lastTx : '' })
+            .then(function (x) { if (!rev) lastTx = x.txid; $('#tout').textContent = 'Sent: ' + x.sent + '\nReply: ' + x.response; })
+            .catch(function (x) { $('#tout').textContent = 'Error: ' + x.message; });
+        }
+        if (!isNew) { $('#tc').onclick = function () { test(false); }; $('#tr').onclick = function () { test(true); }; }
+        $('#wed').scrollIntoView();
+      }
+    }).catch(fail);
+  };
+  P.postbacks = function (wall) {
+    Promise.all([api('adminWalls'), api('adminPostbacks', { wall: wall || '' })]).then(function (res) {
+      pane.innerHTML = box('<span>Postback Log</span><select id="pbw"><option value="">All walls</option>' + opts(res[0].walls.map(function (w) { return [w.id, w.name]; }), wall) + '</select>',
+        T(['Date', 'Wall', 'Member', 'TX ID', 'Coins', 'Rev $', 'Type', 'Result', 'Params'], res[1].map(function (p) {
+          return '<tr><td style="white-space:nowrap">' + U.dt(p.date) + '</td><td>' + esc(p.wall) + '</td><td>' + esc(p.username || '—') + '</td><td class="mono">' + esc(p.txid) + '</td><td>' + esc(p.amount) + '</td><td>' + esc(p.revenue) + '</td><td>' + esc(p.status) + '</td>' +
+            '<td class="' + (p.result.indexOf('ERROR') >= 0 ? 'neg' : 'pos') + '">' + esc(p.result) + '</td><td><details><summary class="muted">show</summary><span class="mono">' + esc(p.params) + '</span></details></td></tr>';
+        }), 'No postbacks yet.'));
+      $('#pbw').onchange = function () { location.hash = 'postbacks/' + this.value; };
+    }).catch(fail);
+  };
+
+  // ---------- promo codes ----------
+  P.promos = function () {
+    api('adminPromos').then(function (l) {
+      pane.innerHTML = box('<span>Add / edit promo code</span>', '<form class="f bb" id="pf"><div class="g3"><label>Code<input type="text" name="id" required style="text-transform:uppercase"></label><label>Coins<input type="number" name="coins" required step="any"></label><label>Max uses (0 = unlimited)<input type="number" name="maxUses" value="100"></label>' +
+        '<label>Expires (blank = never)<input type="date" name="expires"></label><label>Note<input type="text" name="note"></label><label class="ck" style="align-self:end"><input type="checkbox" name="active" checked> Active</label></div><p class="msg hidden"></p><div><button class="btn btn-g" type="submit">Save Code</button></div></form>', 'g') +
+        box('<span>Promo codes</span>', T(['Code', 'Coins', 'Used', 'Expires', 'Status', 'Note', ''], l.map(function (c, i) {
+          return '<tr><td><b class="mono">' + esc(c.id) + '</b></td><td>' + U.c(c.coins) + '</td><td>' + c.uses + ' / ' + (c.maxUses || '∞') + '</td><td>' + esc(c.expires || 'never') + '</td><td>' + U.bd(c.active ? 'on' : 'off') + '</td><td>' + esc(c.note) + '</td>' +
+            '<td><button class="btn btn-b btn-xs" data-pe="' + i + '">Edit</button> <button class="btn btn-r btn-xs" data-pd="' + esc(c.id) + '">&times;</button></td></tr>';
+        })));
+      var f = $('#pf');
+      f.onsubmit = function (e) { e.preventDefault(); var d = U.fd(f); api('adminSavePromo', { promo: d }).then(function () { P.promos(); }).catch(function (x) { U.say($('.msg', f), x.message); }); };
+      $$('[data-pe]').forEach(function (b) { b.onclick = function () { var c = l[b.getAttribute('data-pe')]; f.id.value = c.id; f.coins.value = c.coins; f.maxUses.value = c.maxUses; f.expires.value = c.expires; f.note.value = c.note; f.active.checked = c.active; f.scrollIntoView(); }; });
+      $$('[data-pd]').forEach(function (b) { b.onclick = function () { if (confirm('Delete code ' + b.getAttribute('data-pd') + '?')) api('adminDeletePromo', { id: b.getAttribute('data-pd') }).then(function () { P.promos(); }).catch(U.err); }; });
+    }).catch(fail);
+  };
+
+  // ---------- rewards & gift card stock ----------
+  P.rewards = function () {
+    api('adminRewards').then(function (r) {
+      var stock = {};
+      r.cards.forEach(function (c) { if (c.status === 'Available') { var k = c.reward + ':' + c.coins; stock[k] = (stock[k] || 0) + 1; } });
+      var names = {}; r.rewards.forEach(function (x) { names[x.id] = x.name; });
+      pane.innerHTML = box('<span>Rewards (withdrawal methods)</span><button class="btn btn-g btn-xs" id="radd" type="button">+ Add reward</button>', T(['ID', 'Name', 'Type', 'Min coins', 'Fee', 'Fixed amounts', 'Asks for', 'Status', ''], r.rewards.map(function (x, i) {
+          return '<tr><td class="mono">' + esc(x.id) + '</td><td><b style="color:' + esc(x.color) + '">' + esc(x.name) + '</b></td><td>' + esc(x.category) + '</td><td>' + U.c(x.minCoins) + '</td><td>' + U.c(x.feeCoins) + '</td><td>' + (x.denoms.map(U.c).join(', ') || '—') + '</td><td>' + esc(x.field || '—') + '</td><td>' + U.bd(x.active ? 'on' : 'off') + '</td>' +
+            '<td><button class="btn btn-b btn-xs" data-re="' + i + '">Edit</button> <button class="btn btn-r btn-xs" data-rd="' + esc(x.id) + '">&times;</button></td></tr>';
+        })) + '<div id="red"></div>') +
+        box('<span>Gift card stock — add codes</span>', '<form class="f bb" id="cf"><div class="g3"><label>Reward<select name="reward">' + opts(r.rewards.filter(function (x) { return x.category === 'giftcard'; }).map(function (x) { return [x.id, x.name]; })) + '</select></label>' +
+          '<label>Card value in coins<input type="number" name="coins" placeholder="e.g. 5000" required></label><div class="muted" style="align-self:end">Codes matching a request\'s reward + coins are delivered automatically.</div></div>' +
+          '<label>Codes (one per line)<textarea name="codes" rows="3"></textarea></label><p class="msg hidden"></p><div><button class="btn btn-g" type="submit">Add Codes</button></div></form>' +
+          '<div class="bb" style="padding-top:0">In stock: ' + (Object.keys(stock).map(function (k) { var p = k.split(':'); return '<span class="rw">' + esc(names[p[0]] || p[0]) + ' ' + U.c(p[1]) + ' × <b>' + stock[k] + '</b></span>'; }).join('') || '<span class="muted">nothing</span>') + '</div>' +
+          T(['Added', 'Reward', 'Coins', 'Code', 'Status', 'Given to', ''], r.cards.slice(0, 100).map(function (c) { return '<tr><td>' + U.date(c.date) + '</td><td>' + esc(names[c.reward] || c.reward) + '</td><td>' + U.c(c.coins) + '</td><td class="mono">' + esc(c.code) + '</td><td>' + U.bd(c.status) + '</td><td>' + esc(c.assignedTo || '—') + '</td><td><button class="btn btn-r btn-xs" data-cd="' + esc(c.id) + '">&times;</button></td></tr>'; }), 'No codes in stock.'), 'o');
+      function edit(x, isNew) {
+        x = x || { id: '', name: '', category: 'crypto', minCoins: 500, feeCoins: 0, denoms: [], field: '', color: '#555555', active: true, sort: r.rewards.length + 1 };
+        $('#red').innerHTML = '<form class="f bb" id="rf" style="background:#fffbe0;border-top:1px solid #d9c56a"><div class="g3"><label>ID<input type="text" name="id" value="' + esc(x.id) + '"' + (isNew ? '' : ' readonly') + '></label><label>Name<input type="text" name="name" value="' + esc(x.name) + '"></label><label>Type<select name="category">' + opts([['crypto', 'Crypto'], ['cash', 'Cash'], ['giftcard', 'Gift card']], x.category) + '</select></label>' +
+          '<label>Min coins<input type="number" name="minCoins" value="' + x.minCoins + '"></label><label>Fee (coins)<input type="number" name="feeCoins" value="' + x.feeCoins + '"></label><label>Fixed amounts (blank = any)<input type="text" name="denoms" value="' + x.denoms.join(',') + '" placeholder="5000,10000"></label>' +
+          '<label>Ask member for (blank = nothing)<input type="text" name="field" value="' + esc(x.field) + '" placeholder="LTC wallet address"></label><label>Color<input type="text" name="color" value="' + esc(x.color) + '"></label><label>Order<input type="number" name="sort" value="' + x.sort + '"></label></div>' +
+          '<label class="ck"><input type="checkbox" name="active"' + (x.active ? ' checked' : '') + '> Active</label><p class="msg hidden"></p><div><button class="btn btn-g" type="submit">Save Reward</button></div></form>';
+        $('#rf').onsubmit = function (e) { e.preventDefault(); var f = this; api('adminSaveReward', { reward: U.fd(f) }).then(function () { P.rewards(); }).catch(function (x2) { U.say($('.msg', f), x2.message); }); };
+      }
+      $('#radd').onclick = function () { edit(null, true); };
+      $$('[data-re]').forEach(function (b) { b.onclick = function () { edit(r.rewards[b.getAttribute('data-re')], false); }; });
+      $$('[data-rd]').forEach(function (b) { b.onclick = function () { if (confirm('Delete reward ' + b.getAttribute('data-rd') + '? (Turning it off is usually better.)')) api('adminDeleteReward', { id: b.getAttribute('data-rd') }).then(function () { P.rewards(); }).catch(U.err); }; });
+      $$('[data-cd]').forEach(function (b) { b.onclick = function () { if (confirm('Delete this code?')) api('adminDeleteCard', { id: b.getAttribute('data-cd') }).then(function () { P.rewards(); }).catch(U.err); }; });
+      $('#cf').onsubmit = function (e) { e.preventDefault(); var f = this; api('adminAddCards', U.fd(f)).then(function () { P.rewards(); }).catch(function (x) { U.say($('.msg', f), x.message); }); };
+    }).catch(fail);
+  };
+
+  // ---------- leaderboard ----------
+  P.leaderboard = function () {
+    api('adminLeaderboard').then(function (lb) {
+      pane.innerHTML = '<p class="msg info">Prizes are set in <a href="#settings">Settings</a> (lbDaily / lbWeekly / lbMonthly). When a period ends, check the winners and press Pay — each period can only be paid once.</p><div class="row">' +
+        ['daily', 'weekly', 'monthly'].map(function (k) {
+          var d = lb[k], prev = d.previous;
+          function rows(s) { return T(['#', 'Member', 'Coins', 'Prize'], s.rows.map(function (r) { return '<tr><td>' + r.rank + '</td><td>' + ulink(r.username, r.userId) + '</td><td>' + U.c(r.coins) + '</td><td>' + (r.prize ? U.c(r.prize) : '—') + '</td></tr>'; })); }
+          return box('<span>' + k.toUpperCase() + '</span><span class="muted" style="color:#ccc">' + (d.prizes.length ? d.prizes.map(U.c).join(' / ') : 'no prizes') + '</span>',
+            '<div class="bb"><b>Current</b> <span class="muted">(ends ' + U.dt(d.current.end) + ')</span></div>' + rows(d.current) +
+            '<div class="bb"><b>Previous</b> <span class="muted">' + U.date(prev.start) + '</span> ' + (d.previousPaid ? U.bd('Paid') : (d.prizes.length && prev.rows.length ? '<button class="btn btn-o btn-xs" data-pay="' + k + '">Pay prizes</button>' : '')) + '</div>' + rows(prev));
+        }).join('') + '</div>';
+      bindUsers();
+      $$('[data-pay]').forEach(function (b) { b.onclick = function () { if (confirm('Credit prizes to last period\'s ' + b.getAttribute('data-pay') + ' winners?')) api('adminPayLeaderboard', { period: b.getAttribute('data-pay') }).then(function () { P.leaderboard(); }).catch(U.err); }; });
+    }).catch(fail);
+  };
+
+  // ---------- chat ----------
+  P.chat = function () {
+    api('chatList').then(function (l) {
+      pane.innerHTML = box('<span>Live chat (latest 40)</span>', T(['When', 'Member', 'Message', ''], l.slice().reverse().map(function (m) {
+        return '<tr><td>' + U.dt(m.date) + '</td><td>' + esc(m.username) + ' ' + U.lvl(m.level, m.admin) + '</td><td>' + esc(m.message) + '</td><td><button class="btn btn-r btn-xs" data-cd="' + esc(m.id) + '">Delete</button></td></tr>';
+      }), 'No messages.') + '<form class="chatf" id="acf"><input type="text" maxlength="200" placeholder="Post as admin..."><button class="btn btn-k btn-xs" type="submit">Send</button></form>') +
+        '<p class="muted">To mute or ban someone, open them in <a href="#users">Users</a> and set Status to muted / banned. Settings → chatMinEarned blocks brand-new accounts from chatting.</p>';
+      $$('[data-cd]').forEach(function (b) { b.onclick = function () { api('adminDeleteChat', { id: b.getAttribute('data-cd') }).then(function () { P.chat(); }).catch(U.err); }; });
+      $('#acf').onsubmit = function (e) { e.preventDefault(); var i = $('input', this); api('chatSend', { message: i.value }).then(function () { P.chat(); }).catch(U.err); };
+    }).catch(fail);
+  };
+
+  // ---------- tickets ----------
+  P.tickets = function () {
+    api('adminTickets').then(function (l) {
+      pane.innerHTML = box('<span>Support tickets</span>', T(['Date', 'From', 'Subject', 'Message', 'Status', ''], l.map(function (k) {
+        return '<tr><td>' + U.dt(k.date) + '</td><td>' + esc(k.name) + '<div class="muted">' + esc(k.email) + '</div></td><td>' + esc(k.subject) + '</td><td style="max-width:340px">' + esc(k.message) + '</td><td>' + U.bd(k.status) + '</td>' +
+          '<td style="white-space:nowrap"><a class="btn btn-b btn-xs" href="mailto:' + esc(k.email) + '?subject=' + encodeURIComponent('Re: ' + k.subject) + '">Reply</a> <button class="btn btn-w btn-xs" data-tk="' + esc(k.id) + '" data-st="' + (k.status === 'Open' ? 'Closed' : 'Open') + '">' + (k.status === 'Open' ? 'Close' : 'Reopen') + '</button></td></tr>';
+      }), 'No tickets.'));
+      $$('[data-tk]').forEach(function (b) { b.onclick = function () { api('adminSetTicket', { id: b.getAttribute('data-tk'), status: b.getAttribute('data-st') }).then(function () { menu(); P.tickets(); }).catch(U.err); }; });
+    }).catch(fail);
+  };
+
+  // ---------- settings & logs ----------
+  P.settings = function () {
+    api('adminSettings').then(function (l) {
+      pane.innerHTML = box('<span>Site settings</span>', '<form class="f bb" id="sf">' + l.map(function (s) {
+        return '<label>' + esc(s.key) + ' <span class="muted" style="font-weight:normal">— ' + esc(s.description) + '</span>' + (/^(true|false)$/.test(s.value) ? '<select name="' + esc(s.key) + '">' + opts(['true', 'false'], s.value) + '</select>' : '<input type="text" name="' + esc(s.key) + '" value="' + esc(s.value) + '">') + '</label>';
+      }).join('') + '<p class="msg hidden"></p><div><button class="btn btn-g" type="submit">Save Settings</button></div></form>', 'g');
+      $('#sf').onsubmit = function (e) { e.preventDefault(); var f = this; api('adminSaveSettings', { settings: U.fd(f) }).then(function () { U.say($('.msg', f), 'Saved.', 'ok'); }).catch(function (x) { U.say($('.msg', f), x.message); }); };
+    }).catch(fail);
+  };
+  P.logs = function () {
+    api('adminLogs').then(function (l) {
+      pane.innerHTML = box('<span>Admin logs</span>', T(['Date', 'Admin', 'Action', 'Details'], l.map(function (x) { return '<tr><td style="white-space:nowrap">' + U.dt(x.date) + '</td><td>' + esc(x.admin) + '</td><td>' + esc(x.action) + '</td><td>' + esc(x.details) + '</td></tr>'; }), 'No admin actions yet.'));
+    }).catch(fail);
+  };
+})();

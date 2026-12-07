@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="140" height="40" viewBox="0 0 140 40"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#e3e3e3"/></linearGradient></defs>
+<rect x=".5" y=".5" width="139" height="39" rx="4" fill="url(#s)" stroke="#999"/><path d="M20 6l12 4v9c0 8-6 12-12 15-6-3-12-7-12-15v-9z" fill="#2e9a12"/>
+<path d="M14 20l4 4 8-8" stroke="#fff" stroke-width="3" fill="none"/><text x="40" y="18" font-family="Verdana" font-weight="bold" font-size="10" fill="#2e6b0c">VERIFIED</text>
+<text x="40" y="31" font-family="Verdana" font-weight="bold" font-size="10" fill="#2e6b0c">SECURE SSL</text></svg>

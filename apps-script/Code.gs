@@ -1,0 +1,941 @@
+/**
+ * ============================================================
+ *  CashBlitz (compact edition) — Google Apps Script backend (Code.gs)
+ * ============================================================
+ *  SETUP (about 5 minutes):
+ *   1. Create a new Google Sheet. Extensions → Apps Script. Delete the sample code, paste this file, Save.
+ *   2. Choose "setupSheets" in the toolbar and click Run. Approve the permissions.
+ *      It creates all sheets, default settings, rewards, the WELCOME promo code and an "admin" account.
+ *      THE ADMIN PASSWORD IS SHOWN IN A POPUP (and in Executions / Logs). WRITE IT DOWN.
+ *   3. Deploy → New deployment → Web app.  Execute as: Me.  Who has access: Anyone.  Copy the /exec URL.
+ *   4. Paste that URL into js/config.js → API_URL and upload the site files.
+ *  After editing this code: Deploy → Manage deployments → Edit → Version: New version → Deploy.
+ *
+ *  Sheets: Users, Sessions, Transactions, Withdrawals, Rewards, GiftCards, PromoCodes, Chat, Tickets,
+ *          Settings, AdminLogs, Postbacks, Offerwalls.   Never rename the header row.
+ *  All amounts are COINS (Settings → coinsPerDollar, default 1000 = $1).
+ * ============================================================
+ */
+
+// Leave empty when opened from the spreadsheet (Extensions → Apps Script). Standalone script? Put the Sheet ID here.
+var SPREADSHEET_ID = '';
+
+/* ===== CashBlitz core logic (compact edition) =====
+ * Shared by the browser demo mode (js/api.js) and Google Apps Script (Code.gs).
+ * All money is kept in COINS (default 1,000 coins = $1.00). A "store" keeps tables of rows;
+ * an "env" gives time, hashing, randomness and email.
+ */
+var CB_SCHEMA = {
+  Users: ['id', 'username', 'email', 'passHash', 'salt', 'role', 'balance', 'lifetime', 'referrer', 'status', 'joined', 'lastLogin', 'lastFaucet', 'note'],
+  Sessions: ['id', 'userId', 'expires'],
+  Transactions: ['id', 'userId', 'username', 'type', 'description', 'amount', 'status', 'date', 'ref'],
+  Withdrawals: ['id', 'userId', 'username', 'reward', 'rewardName', 'coins', 'usd', 'fee', 'address', 'status', 'requested', 'processed', 'note'],
+  Rewards: ['id', 'name', 'category', 'minCoins', 'feeCoins', 'denoms', 'field', 'color', 'active', 'sort'],
+  GiftCards: ['id', 'reward', 'coins', 'code', 'status', 'assignedTo', 'date'],
+  PromoCodes: ['id', 'coins', 'maxUses', 'uses', 'expires', 'active', 'note'],
+  Chat: ['id', 'username', 'message', 'date'],
+  Tickets: ['id', 'name', 'email', 'subject', 'message', 'status', 'date'],
+  Settings: ['id', 'value', 'description'],
+  AdminLogs: ['id', 'date', 'admin', 'action', 'details'],
+  Postbacks: ['id', 'date', 'wall', 'txid', 'username', 'amount', 'revenue', 'status', 'result', 'params'],
+  Offerwalls: ['id', 'name', 'category', 'description', 'badge', 'color', 'wallUrl', 'embed', 'active', 'postbackKey', 'postbackParams', 'paramUser', 'paramTx', 'paramAmount', 'amountMultiplier', 'paramPayout', 'paramStatus', 'reversalValues', 'pendingValues', 'paramOffer', 'hashParam', 'hashAlgo', 'hashTemplate', 'secret', 'successResponse', 'sort']
+};
+
+var CB_DEFAULT_SETTINGS = [
+  ['siteName', 'CashBlitz', 'Site name (emails, titles)'],
+  ['coinsPerDollar', '1000', 'How many coins equal $1.00'],
+  ['signupBonus', '100', 'Coins given on sign up'],
+  ['faucetCoins', '5', 'Coins per faucet claim (level 1)'],
+  ['faucetMinutes', '60', 'Minutes between faucet claims'],
+  ['faucetLevelBonus', '2', 'Extra faucet % per level above 1'],
+  ['levelCoins', '5000', 'Lifetime coins needed per level'],
+  ['referralPercent', '10', '% of a referral\'s offer earnings paid to the referrer'],
+  ['chatMinEarned', '0', 'Lifetime coins needed before a member can chat'],
+  ['autoGiftCards', 'true', 'true = gift card requests are paid instantly when a matching code is in stock'],
+  ['lbDaily', '2000,1000,500', 'Daily leaderboard prizes in coins (1st,2nd,...)'],
+  ['lbWeekly', '10000,5000,2500,1000,500', 'Weekly leaderboard prizes in coins'],
+  ['lbMonthly', '', 'Monthly leaderboard prizes in coins (blank = off)'],
+  ['demoMode', 'false', 'true = the built-in Demo Offerwall can credit coins (testing only)'],
+  ['announcement', 'Welcome to CashBlitz! Use promo code WELCOME for free coins.', 'Banner on the Earn page'],
+  ['siteUrl', '', 'Public URL of your site (for referral links)'],
+  ['postbackBaseUrl', '', 'Where offerwalls send postbacks. Blank = your Apps Script URL (or your relay URL)']
+];
+
+var CB_WALL_PRESETS = {
+  timewall: {
+    name: 'TimeWall', category: 'tasks', badge: 'HOT', color: '#7b3fb8', embed: 'true', sort: '1',
+    description: 'Micro-tasks, clicks, surveys and games.',
+    postbackParams: 'user={userID}&tx={transactionID}&rev={revenue}&amt={currencyAmount}&type={type}&hash={hash}',
+    paramUser: 'user', paramTx: 'tx', paramAmount: 'amt', amountMultiplier: '1', paramPayout: 'rev', paramStatus: 'type',
+    reversalValues: 'chargeback', pendingValues: '', paramOffer: '', hashParam: 'hash', hashAlgo: 'sha256', hashTemplate: '{user}{rev}{secret}', successResponse: 'OK',
+    help: 'TimeWall: wall link with {user_id} as the user ID. Set your currency so {currencyAmount} = COINS to credit. Hash: sha256(userID + revenue + secret). type=chargeback reverses.'
+  },
+  lootably: {
+    name: 'Lootably', category: 'offers', badge: '', color: '#2e9a12', embed: 'true', sort: '2',
+    description: 'Offers, surveys, apps and games.',
+    postbackParams: 'user={userID}&tx={transactionID}&ip={ip}&rev={revenue}&amt={currencyReward}&status={status}&offer={offerName}&hash={hash}',
+    paramUser: 'user', paramTx: 'tx', paramAmount: 'amt', amountMultiplier: '1', paramPayout: 'rev', paramStatus: 'status',
+    reversalValues: '0', pendingValues: '', paramOffer: 'offer', hashParam: 'hash', hashAlgo: 'sha256', hashTemplate: '{user}{ip}{rev}{amt}{secret}', successResponse: '1',
+    help: 'Lootably: {user_id} as userID, currencyReward = coins. Hash: sha256(userID + ip + revenue + currencyReward + secret). status 0 = chargeback. Reply must be "1".'
+  },
+  adgate: {
+    name: 'AdGate Media', category: 'offers', badge: '', color: '#e0700b', embed: 'true', sort: '3',
+    description: 'Thousands of offers and app installs.',
+    postbackParams: 'user={s1}&tx={conversion_id}&amt={points}&rev={payout}&state={state}&offer={offer_name}',
+    paramUser: 'user', paramTx: 'tx', paramAmount: 'amt', amountMultiplier: '1', paramPayout: 'rev', paramStatus: 'state',
+    reversalValues: 'rejected', pendingValues: 'pending', paramOffer: 'offer', hashParam: '', hashAlgo: 'none', hashTemplate: '', successResponse: 'OK',
+    help: 'AdGate: {user_id} in s1. {points} = coins. No hash: the key in the URL protects it; whitelist AdGate IPs in the relay. rejected reverses, pending is logged only.'
+  },
+  custom: {
+    name: '', category: 'offers', badge: '', color: '#1667b8', embed: 'true', sort: '9', description: '',
+    postbackParams: 'user={USER_MACRO}&tx={TRANSACTION_ID_MACRO}&amt={REWARD_MACRO}&status={STATUS_MACRO}&hash={HASH_MACRO}',
+    paramUser: 'user', paramTx: 'tx', paramAmount: 'amt', amountMultiplier: '1', paramPayout: '', paramStatus: 'status',
+    reversalValues: '', pendingValues: '', paramOffer: '', hashParam: 'hash', hashAlgo: 'none', hashTemplate: '', successResponse: '1',
+    help: 'Any network: map our names (user, tx, amt, status, hash...) to its macros. Write the hash formula with {our_names} and {secret}.'
+  }
+};
+
+function CB_Core(store, env) {
+  var DAY = 86400000, MIN = 60000;
+  var EARN = { offer: 1, faucet: 1, promo: 1, referral: 1, bonus: 1, prize: 1, chargeback: 1 };
+  var _settings = null;
+
+  function num(x) { var n = parseFloat(x); return isNaN(n) ? 0 : n; }
+  function r2(x) { return Math.round(num(x) * 100) / 100; }
+  function str(x) { return x == null ? '' : String(x); }
+  function lc(x) { return str(x).toLowerCase(); }
+  function now() { return env.now(); }
+  function newId(p) { return p + now().toString(36) + env.rand(5); }
+  function fail(m) { var e = new Error(m); e.userMsg = true; throw e; }
+  function byId(t, id) { var a = store.all(t); for (var i = 0; i < a.length; i++) if (str(a[i].id) === str(id)) return a[i]; return null; }
+  function newest(a, k) { return a.slice().sort(function (x, y) { return num(y[k || 'date']) - num(x[k || 'date']); }); }
+  function dayStart(t) { return Math.floor(t / DAY) * DAY; }
+  function mask(n) { n = str(n); return n.length <= 3 ? n[0] + '**' : n.slice(0, 3) + '***'; }
+
+  function settings() {
+    if (!_settings) { _settings = {}; store.all('Settings').forEach(function (r) { _settings[str(r.id)] = str(r.value); }); }
+    return _settings;
+  }
+  function S(k) { var v = settings()[k]; if (v === undefined) CB_DEFAULT_SETTINGS.forEach(function (d) { if (d[0] === k) v = d[1]; }); return v; }
+  function cpd() { return num(S('coinsPerDollar')) || 1000; }
+  function usd(c) { return Math.round(num(c) / cpd() * 100) / 100; }
+
+  function levelOf(lifetime) { var per = num(S('levelCoins')) || 5000; return Math.min(100, 1 + Math.floor(Math.max(num(lifetime), 0) / per)); }
+  function faucetAmount(u) { return r2(num(S('faucetCoins')) * (1 + (levelOf(u.lifetime) - 1) * num(S('faucetLevelBonus')) / 100)); }
+
+  function pub(u, admin) {
+    if (!u) return null;
+    var per = num(S('levelCoins')) || 5000, lt = num(u.lifetime), lvl = levelOf(lt);
+    var o = {
+      id: str(u.id), username: str(u.username), email: str(u.email), role: str(u.role), status: str(u.status),
+      balance: r2(u.balance), lifetime: r2(lt), level: lvl, levelPct: lvl >= 100 ? 100 : Math.floor((lt % per) / per * 100), nextLevelAt: lvl * per,
+      referrer: str(u.referrer), joined: num(u.joined), lastLogin: num(u.lastLogin),
+      faucetReadyAt: num(u.lastFaucet) ? num(u.lastFaucet) + num(S('faucetMinutes')) * MIN : 0, faucetAmount: faucetAmount(u)
+    };
+    if (admin) o.note = str(u.note);
+    return o;
+  }
+  function log(admin, action, details) { store.insert('AdminLogs', { id: newId('L'), date: now(), admin: admin, action: action, details: details }); }
+
+  // ---- coins ----
+  function credit(u, type, desc, amount, ref) {
+    amount = r2(amount);
+    store.insert('Transactions', { id: newId('T'), userId: u.id, username: u.username, type: type, description: desc, amount: amount, status: 'Credited', date: now(), ref: ref || '' });
+    var patch = { balance: r2(num(u.balance) + amount) };
+    if (EARN[type] && (amount > 0 || type === 'chargeback')) patch.lifetime = r2(num(u.lifetime) + amount);
+    store.update('Users', u.id, patch);
+    for (var k in patch) u[k] = patch[k];
+    if (type === 'offer' && amount > 0 && u.referrer) {
+      var rf = findUser(u.referrer), amt = r2(amount * num(S('referralPercent')) / 100);
+      if (rf && amt > 0 && str(rf.status) !== 'banned') credit(rf, 'referral', 'Referral bonus from ' + u.username, amt, u.id + '|' + (ref || ''));
+    }
+  }
+  function findUser(k) {
+    k = lc(k); var a = store.all('Users');
+    for (var i = 0; i < a.length; i++) if (lc(a[i].username) === k || lc(a[i].email) === k || lc(a[i].id) === k) return a[i];
+    return null;
+  }
+
+  // ---- sessions ----
+  function makeSession(u) {
+    var token = 't_' + env.rand(32);
+    store.insert('Sessions', { id: token, userId: u.id, expires: now() + 30 * DAY });
+    store.update('Users', u.id, { lastLogin: now() });
+    return token;
+  }
+  function auth(p, needAdmin) {
+    var s = byId('Sessions', p.token);
+    if (!s || num(s.expires) < now()) fail('Please log in first.');
+    var u = byId('Users', s.userId);
+    if (!u) fail('Please log in first.');
+    if (str(u.status) === 'banned') fail('Your account has been suspended. Contact support.');
+    if (needAdmin && str(u.role) !== 'admin') fail('Admins only.');
+    if (now() - num(u.lastLogin) > 5 * MIN) { store.update('Users', u.id, { lastLogin: now() }); u.lastLogin = now(); }
+    return u;
+  }
+  function hashPw(salt, pw) { return 'h_' + env.hash(salt + ':' + pw); }
+
+  // ---- views ----
+  function rewardView(r) {
+    return { id: str(r.id), name: str(r.name), category: str(r.category), minCoins: num(r.minCoins), feeCoins: num(r.feeCoins),
+      denoms: str(r.denoms).split(',').map(num).filter(Boolean), field: str(r.field), color: str(r.color) || '#555', active: str(r.active) === 'true', sort: num(r.sort) };
+  }
+  function rewardsSorted() { return store.all('Rewards').map(rewardView).sort(function (a, b) { return a.sort - b.sort; }); }
+  function wdView(w, forUser) {
+    var o = { id: str(w.id), username: str(w.username), userId: str(w.userId), reward: str(w.reward), rewardName: str(w.rewardName), coins: r2(w.coins), usd: r2(w.usd), fee: r2(w.fee),
+      address: str(w.address), status: str(w.status), requested: num(w.requested), processed: num(w.processed), note: str(w.note) };
+    if (!forUser) { var u = byId('Users', w.userId); o.userStatus = u ? str(u.status) : '?'; o.userLifetime = u ? r2(u.lifetime) : 0; o.userBalance = u ? r2(u.balance) : 0; }
+    return o;
+  }
+  function chatView(c) { var u = findUser(c.username); return { id: str(c.id), username: str(c.username), message: str(c.message), date: num(c.date), level: u ? levelOf(u.lifetime) : 1, admin: !!u && str(u.role) === 'admin' }; }
+
+  // ---- leaderboard ----
+  var PERIODS = { daily: 'lbDaily', weekly: 'lbWeekly', monthly: 'lbMonthly' };
+  function lbWindow(period, back) {
+    var t = now();
+    if (period === 'weekly') { var di = Math.floor(t / DAY), s = (di - (di + 3) % 7) * DAY - back * 7 * DAY; return [s, s + 7 * DAY]; }
+    if (period === 'monthly') { var d = new Date(t), y = d.getUTCFullYear(), m = d.getUTCMonth() - back; return [Date.UTC(y, m, 1), Date.UTC(y, m + 1, 1)]; }
+    var s0 = dayStart(t) - back * DAY; return [s0, s0 + DAY];
+  }
+  function prizes(period) { return str(S(PERIODS[period])).split(',').map(num).filter(function (x) { return x > 0; }); }
+  function standings(period, back, limit) {
+    var w = lbWindow(period, back), sum = {}, names = {};
+    store.all('Transactions').forEach(function (t) {
+      if (str(t.type) === 'offer' && str(t.status) === 'Credited' && num(t.date) >= w[0] && num(t.date) < w[1]) { sum[t.userId] = (sum[t.userId] || 0) + num(t.amount); names[t.userId] = str(t.username); }
+    });
+    var pz = prizes(period);
+    var rows = Object.keys(sum).filter(function (id) { var u = byId('Users', id); return u && str(u.status) !== 'banned' && str(u.role) !== 'admin'; })
+      .map(function (id) { return { userId: id, username: names[id], coins: r2(sum[id]) }; })
+      .sort(function (a, b) { return b.coins - a.coins; });
+    rows.forEach(function (r, i) { r.rank = i + 1; r.prize = pz[i] || 0; });
+    return { period: period, start: w[0], end: w[1], prizes: pz, rows: limit ? rows.slice(0, limit) : rows };
+  }
+
+  var A = {};
+
+  // ===== public =====
+  A.publicStats = function () {
+    var paid = store.all('Withdrawals').filter(function (p) { return str(p.status) === 'Paid'; });
+    var feed = newest(store.all('Transactions').filter(function (t) { return ['offer', 'prize'].indexOf(str(t.type)) >= 0 && num(t.amount) > 0; })).slice(0, 14)
+      .map(function (t) { return { username: mask(t.username), what: str(t.description).split(':')[0].slice(0, 30), coins: r2(t.amount), date: num(t.date) }; });
+    return {
+      members: store.all('Users').length,
+      paidUsd: r2(paid.reduce(function (a, p) { return a + num(p.usd); }, 0)),
+      coinsPerDollar: cpd(), signupBonus: num(S('signupBonus')), referralPercent: num(S('referralPercent')), siteName: S('siteName'),
+      feed: feed,
+      withdrawals: newest(paid, 'processed').slice(0, 8).map(function (p) { return { username: mask(p.username), rewardName: str(p.rewardName), usd: r2(p.usd), date: num(p.processed) }; }),
+      rewards: rewardsSorted().filter(function (r) { return r.active; }).map(function (r) { return { name: r.name, category: r.category, color: r.color, min: r.denoms[0] || r.minCoins }; })
+    };
+  };
+  A.register = function (p) {
+    var username = str(p.username).trim(), email = str(p.email).trim(), pw = str(p.password);
+    if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) fail('Username must be 3–20 letters, numbers or underscores.');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail('Please enter a valid email address.');
+    if (pw.length < 6) fail('Password must be at least 6 characters.');
+    if (findUser(username)) fail('That username is taken.');
+    if (findUser(email)) fail('That email is already registered.');
+    var ref = p.ref ? findUser(p.ref) : null, salt = env.rand(16);
+    var u = { id: newId('U'), username: username, email: email, passHash: hashPw(salt, pw), salt: salt, role: 'member', balance: 0, lifetime: 0,
+      referrer: ref ? str(ref.username) : '', status: 'active', joined: now(), lastLogin: now(), lastFaucet: '', note: '' };
+    store.insert('Users', u);
+    if (num(S('signupBonus')) > 0) credit(u, 'bonus', 'Sign up bonus', num(S('signupBonus')));
+    return { token: makeSession(u), user: pub(u) };
+  };
+  A.login = function (p) {
+    var u = findUser(str(p.username).trim());
+    if (!u || hashPw(str(u.salt), str(p.password)) !== str(u.passHash)) fail('Wrong username or password.');
+    if (str(u.status) === 'banned') fail('Your account has been suspended. Contact support.');
+    return { token: makeSession(u), user: pub(u) };
+  };
+  A.logout = function (p) { if (p.token && byId('Sessions', p.token)) store.remove('Sessions', p.token); return true; };
+  A.contact = function (p) {
+    var name = str(p.name).trim(), email = str(p.email).trim(), msg = str(p.message).trim();
+    if (!name || !/@/.test(email) || msg.length < 5) fail('Please fill in your name, a valid email and a message.');
+    store.insert('Tickets', { id: newId('K'), name: name.slice(0, 80), email: email.slice(0, 120), subject: str(p.subject).slice(0, 120), message: msg.slice(0, 3000), status: 'Open', date: now() });
+    return true;
+  };
+  A.chatList = function () { return newest(store.all('Chat')).slice(0, 40).reverse().map(chatView); };
+  A.leaderboard = function (p) {
+    var period = PERIODS[str(p.period)] ? str(p.period) : 'daily', u = null;
+    try { u = p.token ? auth(p) : null; } catch (e) {}
+    var all = standings(period, 0), mine = null;
+    if (u) all.rows.forEach(function (r) { if (r.userId === str(u.id)) mine = { rank: r.rank, coins: r.coins }; });
+    var prev = standings(period, 1, 3);
+    function strip(r) { return { rank: r.rank, username: r.username, coins: r.coins, prize: r.prize }; }
+    return { period: period, end: all.end, prizes: all.prizes, rows: all.rows.slice(0, 15).map(strip), mine: mine, previous: prev.rows.map(strip) };
+  };
+
+  // ===== member =====
+  A.me = function (p) {
+    var u = auth(p);
+    return { user: pub(u), announcement: S('announcement'), coinsPerDollar: cpd(), faucetMinutes: num(S('faucetMinutes')), referralPercent: num(S('referralPercent')), siteUrl: S('siteUrl'), now: now() };
+  };
+  A.faucet = function (p) {
+    var u = auth(p), t = now(), wait = num(u.lastFaucet) + num(S('faucetMinutes')) * MIN - t;
+    if (num(u.lastFaucet) && wait > 0) fail('The faucet refills in ' + Math.ceil(wait / MIN) + ' min.');
+    var amt = faucetAmount(u);
+    store.update('Users', u.id, { lastFaucet: t }); u.lastFaucet = t;
+    credit(u, 'faucet', 'Faucet claim', amt);
+    return { coins: amt, user: pub(u) };
+  };
+  A.redeemPromo = function (p) {
+    var u = auth(p), code = str(p.code).trim().toUpperCase(), pc = byId('PromoCodes', code);
+    if (!pc || str(pc.active) !== 'true') fail('That promo code is not valid.');
+    if (str(pc.expires) && now() > Date.parse(str(pc.expires)) + DAY) fail('That promo code has expired.');
+    if (num(pc.maxUses) > 0 && num(pc.uses) >= num(pc.maxUses)) fail('That promo code has been used up.');
+    if (store.all('Transactions').some(function (t) { return str(t.userId) === str(u.id) && str(t.type) === 'promo' && str(t.ref) === code; })) fail('You already used this code.');
+    store.update('PromoCodes', code, { uses: num(pc.uses) + 1 });
+    credit(u, 'promo', 'Promo code ' + code, num(pc.coins), code);
+    return { coins: num(pc.coins), user: pub(u) };
+  };
+  A.transactions = function (p) {
+    var u = auth(p);
+    return newest(store.all('Transactions').filter(function (t) { return str(t.userId) === str(u.id); })).slice(0, 150)
+      .map(function (t) { return { type: str(t.type), description: str(t.description), amount: r2(t.amount), status: str(t.status), date: num(t.date) }; });
+  };
+  A.rewards = function (p) { auth(p); return rewardsSorted().filter(function (r) { return r.active; }); };
+  A.myWithdrawals = function (p) { var u = auth(p); return newest(store.all('Withdrawals').filter(function (x) { return str(x.userId) === str(u.id); }), 'requested').map(function (w) { return wdView(w, true); }); };
+  A.withdraw = function (p) {
+    var u = auth(p), rw = byId('Rewards', p.reward);
+    if (!rw || str(rw.active) !== 'true') fail('Please choose a reward.');
+    var r = rewardView(rw), coins = r2(p.coins), address = str(p.address).trim();
+    if (r.denoms.length && r.denoms.indexOf(coins) < 0) fail('Pick one of the listed amounts.');
+    if (coins < r.minCoins) fail('The minimum for ' + r.name + ' is ' + r.minCoins + ' coins.');
+    if (coins <= r.feeCoins) fail('Amount must be more than the fee.');
+    if (coins > r2(u.balance)) fail('You don\'t have enough coins.');
+    if (r.field && address.length < 4) fail('Please enter your ' + r.field + '.');
+    var w = { id: newId('W'), userId: u.id, username: u.username, reward: r.id, rewardName: r.name, coins: coins, usd: usd(coins - r.feeCoins), fee: r.feeCoins,
+      address: address.slice(0, 300), status: 'Pending', requested: now(), processed: '', note: '' };
+    var card = null;
+    if (S('autoGiftCards') === 'true' && str(u.status) === 'active') card = store.all('GiftCards').filter(function (g) { return str(g.status) === 'Available' && str(g.reward) === r.id && r2(g.coins) === coins; })[0];
+    if (card) { w.status = 'Paid'; w.processed = now(); w.note = 'Your code: ' + str(card.code); store.update('GiftCards', card.id, { status: 'Assigned', assignedTo: u.username, date: now() }); }
+    store.insert('Withdrawals', w);
+    store.insert('Transactions', { id: newId('T'), userId: u.id, username: u.username, type: 'withdraw', description: 'Withdraw — ' + r.name, amount: -coins, status: w.status, date: now(), ref: w.id });
+    var nb = r2(num(u.balance) - coins); store.update('Users', u.id, { balance: nb }); u.balance = nb;
+    return { withdrawal: wdView(w, true), user: pub(u), instant: !!card };
+  };
+  A.chatSend = function (p) {
+    var u = auth(p), m = str(p.message).replace(/\s+/g, ' ').trim();
+    if (!m) fail('Type a message first.');
+    if (str(u.status) === 'muted') fail('You are muted in chat.');
+    if (str(u.role) !== 'admin' && num(u.lifetime) < num(S('chatMinEarned'))) fail('Earn ' + num(S('chatMinEarned')) + ' coins to unlock chat.');
+    var last = newest(store.all('Chat').filter(function (c) { return lc(c.username) === lc(u.username); }))[0];
+    if (last && now() - num(last.date) < 4000 && str(u.role) !== 'admin') fail('Slow down a little!');
+    store.insert('Chat', { id: newId('C'), username: u.username, message: m.slice(0, 200), date: now() });
+    return A.chatList();
+  };
+  A.referrals = function (p) {
+    var u = auth(p), earned = {};
+    store.all('Transactions').forEach(function (t) { if (str(t.userId) === str(u.id) && str(t.type) === 'referral') { var k = str(t.ref).split('|')[0]; earned[k] = r2((earned[k] || 0) + num(t.amount)); } });
+    var list = store.all('Users').filter(function (x) { return lc(x.referrer) === lc(u.username); })
+      .map(function (x) { return { username: str(x.username), joined: num(x.joined), level: levelOf(x.lifetime), earned: earned[str(x.id)] || 0 }; });
+    return { list: list, total: r2(list.reduce(function (a, x) { return a + x.earned; }, 0)), percent: num(S('referralPercent')), siteUrl: S('siteUrl') };
+  };
+  A.updateAccount = function (p) {
+    var u = auth(p);
+    if (hashPw(str(u.salt), str(p.currentPassword)) !== str(u.passHash)) fail('Your current password is wrong.');
+    var patch = {}, email = str(p.email).trim();
+    if (email && lc(email) !== lc(u.email)) {
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail('Please enter a valid email address.');
+      if (findUser(email)) fail('That email is already registered.');
+      patch.email = email;
+    }
+    if (p.newPassword) {
+      if (str(p.newPassword).length < 6) fail('New password must be at least 6 characters.');
+      patch.salt = env.rand(16); patch.passHash = hashPw(patch.salt, str(p.newPassword));
+    }
+    store.update('Users', u.id, patch); for (var k in patch) u[k] = patch[k];
+    return { user: pub(u) };
+  };
+
+  // ===== admin =====
+  A.adminStats = function (p) {
+    auth(p, true);
+    var t = now(), today = dayStart(t), users = store.all('Users'), tx = store.all('Transactions'), wds = store.all('Withdrawals');
+    var pend = wds.filter(function (x) { return str(x.status) === 'Pending'; });
+    var chart = [];
+    for (var i = 13; i >= 0; i--) {
+      var d0 = today - i * DAY, d1 = d0 + DAY, c = 0;
+      tx.forEach(function (x) { if (str(x.type) === 'offer' && num(x.date) >= d0 && num(x.date) < d1) c += num(x.amount); });
+      chart.push({ day: d0, coins: r2(c), signups: users.filter(function (u) { return num(u.joined) >= d0 && num(u.joined) < d1; }).length });
+    }
+    var walls = {}, rev = 0;
+    store.all('Postbacks').forEach(function (b) {
+      if (num(b.date) >= today && str(b.result).indexOf('OK credited') >= 0 && str(b.result).indexOf('[TEST]') < 0) {
+        walls[str(b.wall)] = r2((walls[str(b.wall)] || 0) + num(b.amount)); rev += num(b.revenue);
+      }
+    });
+    function sumT(type) { return r2(tx.filter(function (x) { return str(x.type) === type && num(x.date) >= today; }).reduce(function (a, x) { return a + num(x.amount); }, 0)); }
+    return {
+      coinsPerDollar: cpd(), members: users.length,
+      newToday: users.filter(function (u) { return num(u.joined) >= today; }).length,
+      online: users.filter(function (u) { return t - num(u.lastLogin) < 15 * MIN; }).length,
+      offerCoinsToday: sumT('offer'), faucetCoinsToday: sumT('faucet'), promoCoinsToday: sumT('promo'), revenueToday: r2(rev),
+      pendingCount: pend.length, pendingCoins: r2(pend.reduce(function (a, x) { return a + num(x.coins); }, 0)),
+      paidUsd: r2(wds.filter(function (x) { return str(x.status) === 'Paid'; }).reduce(function (a, x) { return a + num(x.usd); }, 0)),
+      owedCoins: r2(users.reduce(function (a, u) { return a + num(u.balance); }, 0)),
+      flagged: users.filter(function (u) { return str(u.status) !== 'active'; }).length,
+      openTickets: store.all('Tickets').filter(function (k) { return str(k.status) === 'Open'; }).length,
+      chart: chart, walls: walls,
+      recent: newest(tx.filter(function (x) { return str(x.type) === 'offer'; })).slice(0, 8).map(function (x) { return { username: str(x.username), description: str(x.description), amount: r2(x.amount), date: num(x.date) }; })
+    };
+  };
+  A.adminUsers = function (p) {
+    auth(p, true);
+    var q = lc(p.q), st = str(p.status);
+    return store.all('Users').filter(function (u) {
+      return (!q || lc(u.username).indexOf(q) >= 0 || lc(u.email).indexOf(q) >= 0 || lc(u.id) === q) && (!st || str(u.status) === st || (st === 'admin' && str(u.role) === 'admin'));
+    }).map(function (u) { return pub(u, true); }).sort(function (a, b) { return b.joined - a.joined; }).slice(0, 300);
+  };
+  A.adminUser = function (p) {
+    auth(p, true);
+    var u = byId('Users', p.userId); if (!u) fail('User not found.');
+    var tx = store.all('Transactions').filter(function (t) { return str(t.userId) === str(u.id); });
+    function tot(type) { return r2(tx.filter(function (t) { return str(t.type) === type; }).reduce(function (a, t) { return a + num(t.amount); }, 0)); }
+    return {
+      user: pub(u, true),
+      totals: { offer: tot('offer'), faucet: tot('faucet'), promo: tot('promo'), referral: tot('referral'), chargeback: tot('chargeback'), withdrawn: -tot('withdraw') },
+      tx: newest(tx).slice(0, 60).map(function (t) { return { type: str(t.type), description: str(t.description), amount: r2(t.amount), status: str(t.status), date: num(t.date) }; }),
+      withdrawals: newest(store.all('Withdrawals').filter(function (w) { return str(w.userId) === str(u.id); }), 'requested').map(function (w) { return wdView(w, true); }),
+      referrals: store.all('Users').filter(function (x) { return lc(x.referrer) === lc(u.username); }).map(function (x) { return { username: str(x.username), lifetime: r2(x.lifetime), status: str(x.status) }; })
+    };
+  };
+  A.adminUpdateUser = function (p) {
+    var a = auth(p, true), u = byId('Users', p.userId);
+    if (!u) fail('User not found.');
+    var patch = {}, what = [];
+    if (p.status != null && str(p.status) !== str(u.status)) {
+      if (['active', 'flagged', 'muted', 'banned'].indexOf(str(p.status)) < 0) fail('Bad status.');
+      if (str(u.id) === str(a.id)) fail('You can\'t change your own status.');
+      patch.status = str(p.status); what.push('status → ' + p.status);
+    }
+    if (p.role != null && str(p.role) !== str(u.role)) {
+      if (['member', 'admin'].indexOf(str(p.role)) < 0) fail('Bad role.');
+      if (str(u.id) === str(a.id)) fail('You can\'t change your own role.');
+      patch.role = str(p.role); what.push('role → ' + p.role);
+    }
+    if (p.note != null && str(p.note) !== str(u.note)) { patch.note = str(p.note).slice(0, 500); what.push('note'); }
+    if (p.resetFaucet) { patch.lastFaucet = ''; what.push('faucet reset'); }
+    store.update('Users', u.id, patch);
+    if (num(p.amount)) {
+      credit(byId('Users', u.id), 'adjust', str(p.reason) || (num(p.amount) > 0 ? 'Admin credit' : 'Admin deduction'), num(p.amount));
+      what.push((num(p.amount) > 0 ? '+' : '') + r2(p.amount) + ' coins (' + (str(p.reason) || 'no reason') + ')');
+    }
+    if (what.length) log(a.username, 'User ' + u.username, what.join(', '));
+    return A.adminUser(p);
+  };
+  A.adminWithdrawals = function (p) {
+    auth(p, true);
+    var st = str(p.status);
+    return newest(store.all('Withdrawals').filter(function (x) { return !st || str(x.status) === st; }), 'requested').slice(0, 300).map(function (w) { return wdView(w); });
+  };
+  A.adminSetWithdrawal = function (p) {
+    var a = auth(p, true), w = byId('Withdrawals', p.id), st = str(p.status);
+    if (!w) fail('Request not found.');
+    if (['Paid', 'Denied', 'Pending'].indexOf(st) < 0) fail('Bad status.');
+    var old = str(w.status);
+    if (old === st && p.note == null) return wdView(w);
+    var u = byId('Users', w.userId), coins = r2(w.coins), patch = { status: st, processed: st === 'Pending' ? '' : now() };
+    if (old !== st) {
+      if (old === 'Denied' && u) { if (r2(u.balance) < coins) fail('Member no longer has enough coins to reopen this.'); store.update('Users', u.id, { balance: r2(num(u.balance) - coins) }); }
+      if (st === 'Denied' && u) store.update('Users', u.id, { balance: r2(num(u.balance) + coins) });
+      if (st === 'Paid' && !str(p.note)) {
+        var card = store.all('GiftCards').filter(function (g) { return str(g.status) === 'Available' && str(g.reward) === str(w.reward) && r2(g.coins) === coins; })[0];
+        if (card) { store.update('GiftCards', card.id, { status: 'Assigned', assignedTo: str(w.username), date: now() }); patch.note = 'Your code: ' + str(card.code); }
+      }
+      store.all('Transactions').forEach(function (t) { if (str(t.type) === 'withdraw' && str(t.ref) === str(w.id)) store.update('Transactions', t.id, { status: st === 'Denied' ? 'Refunded' : st }); });
+    }
+    if (p.note != null && str(p.note)) patch.note = str(p.note).slice(0, 500);
+    store.update('Withdrawals', w.id, patch);
+    log(a.username, 'Withdrawal ' + st, str(w.username) + ' ' + coins + ' coins ' + str(w.rewardName));
+    if (u && old !== st && st !== 'Pending') {
+      try { env.sendMail(str(u.email), S('siteName') + ' withdrawal ' + (st === 'Paid' ? 'sent' : 'denied'),
+        'Hi ' + u.username + ',\n\nYour ' + str(w.rewardName) + ' withdrawal of ' + coins + ' coins was ' + (st === 'Paid' ? 'sent!' : 'denied and the coins were returned to your balance.') + (patch.note ? '\n\n' + patch.note : '') + '\n\n— ' + S('siteName')); } catch (e) {}
+    }
+    return wdView(byId('Withdrawals', w.id));
+  };
+  // rewards & gift cards
+  A.adminRewards = function (p) {
+    auth(p, true);
+    var cards = store.all('GiftCards');
+    return { rewards: rewardsSorted(), cards: newest(cards).map(function (g) { return { id: str(g.id), reward: str(g.reward), coins: r2(g.coins), code: str(g.code), status: str(g.status), assignedTo: str(g.assignedTo), date: num(g.date) }; }) };
+  };
+  A.adminSaveReward = function (p) {
+    var a = auth(p, true), r = p.reward || {}, id = lc(r.id).trim();
+    if (!/^[a-z0-9_-]{2,24}$/.test(id)) fail('Reward ID: 2–24 lowercase letters/numbers (e.g. ltc).');
+    var row = { name: str(r.name).trim(), category: ['crypto', 'giftcard', 'cash'].indexOf(str(r.category)) >= 0 ? str(r.category) : 'giftcard',
+      minCoins: str(r2(r.minCoins)), feeCoins: str(r2(r.feeCoins)), denoms: str(r.denoms).replace(/[^0-9,]/g, ''), field: str(r.field).trim(), color: str(r.color).trim() || '#555',
+      active: r.active === true || str(r.active) === 'true' ? 'true' : 'false', sort: str(num(r.sort)) };
+    if (!row.name) fail('Give the reward a name.');
+    if (byId('Rewards', id)) store.update('Rewards', id, row); else { row.id = id; store.insert('Rewards', row); }
+    log(a.username, 'Reward saved', row.name);
+    return A.adminRewards(p);
+  };
+  A.adminDeleteReward = function (p) { var a = auth(p, true), r = byId('Rewards', p.id); if (r) { store.remove('Rewards', r.id); log(a.username, 'Reward deleted', str(r.name)); } return A.adminRewards(p); };
+  A.adminAddCards = function (p) {
+    var a = auth(p, true), rw = byId('Rewards', p.reward), coins = r2(p.coins);
+    if (!rw) fail('Choose a reward.');
+    if (!coins) fail('Enter the card value in coins.');
+    var codes = str(p.codes).split(/[\r\n]+/).map(function (c) { return c.trim(); }).filter(Boolean);
+    if (!codes.length) fail('Paste at least one code (one per line).');
+    codes.forEach(function (c) { store.insert('GiftCards', { id: newId('G'), reward: str(rw.id), coins: coins, code: c, status: 'Available', assignedTo: '', date: now() }); });
+    log(a.username, 'Gift cards added', codes.length + ' × ' + str(rw.name) + ' ' + coins);
+    return A.adminRewards(p);
+  };
+  A.adminDeleteCard = function (p) { var a = auth(p, true); if (byId('GiftCards', p.id)) { store.remove('GiftCards', p.id); log(a.username, 'Gift card deleted', str(p.id)); } return A.adminRewards(p); };
+  // promo codes
+  A.adminPromos = function (p) {
+    auth(p, true);
+    return store.all('PromoCodes').map(function (c) { return { id: str(c.id), coins: num(c.coins), maxUses: num(c.maxUses), uses: num(c.uses), expires: str(c.expires), active: str(c.active) === 'true', note: str(c.note) }; });
+  };
+  A.adminSavePromo = function (p) {
+    var a = auth(p, true), c = p.promo || {}, id = str(c.id).trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{3,24}$/.test(id)) fail('Code: 3–24 letters/numbers.');
+    if (!(num(c.coins) > 0)) fail('Coins must be above 0.');
+    var ex = byId('PromoCodes', id);
+    var row = { coins: str(r2(c.coins)), maxUses: str(Math.max(0, Math.floor(num(c.maxUses)))), expires: str(c.expires).trim(), active: c.active === false || str(c.active) === 'false' ? 'false' : 'true', note: str(c.note).slice(0, 100) };
+    if (ex) store.update('PromoCodes', id, row); else { row.id = id; row.uses = '0'; store.insert('PromoCodes', row); }
+    log(a.username, 'Promo saved', id + ' ' + row.coins + ' coins');
+    return A.adminPromos(p);
+  };
+  A.adminDeletePromo = function (p) { var a = auth(p, true); if (byId('PromoCodes', p.id)) { store.remove('PromoCodes', p.id); log(a.username, 'Promo deleted', str(p.id)); } return A.adminPromos(p); };
+  // leaderboard prizes
+  A.adminLeaderboard = function (p) {
+    auth(p, true);
+    var out = {};
+    Object.keys(PERIODS).forEach(function (k) {
+      var prev = standings(k, 1, 10), cur = standings(k, 0, 10);
+      var paid = store.all('Transactions').some(function (t) { return str(t.type) === 'prize' && str(t.ref) === 'lb:' + k + ':' + prev.start; });
+      out[k] = { prizes: cur.prizes, current: cur, previous: prev, previousPaid: paid };
+    });
+    return out;
+  };
+  A.adminPayLeaderboard = function (p) {
+    var a = auth(p, true), k = str(p.period);
+    if (!PERIODS[k]) fail('Bad period.');
+    var prev = standings(k, 1), ref = 'lb:' + k + ':' + prev.start;
+    if (store.all('Transactions').some(function (t) { return str(t.type) === 'prize' && str(t.ref) === ref; })) fail('Prizes for that period were already paid.');
+    var n = 0;
+    prev.rows.forEach(function (r) { if (r.prize > 0) { var u = byId('Users', r.userId); if (u) { credit(u, 'prize', 'Leaderboard #' + r.rank + ' (' + k + ')', r.prize, ref); n++; } } });
+    if (!n) fail('Nobody to pay for that period.');
+    log(a.username, 'Leaderboard paid', k + ' ' + new Date(prev.start).toISOString().slice(0, 10) + ' — ' + n + ' winners');
+    return A.adminLeaderboard(p);
+  };
+  // misc
+  A.adminSettings = function (p) { auth(p, true); var have = settings(); return CB_DEFAULT_SETTINGS.map(function (d) { return { key: d[0], value: have[d[0]] !== undefined ? have[d[0]] : d[1], description: d[2] }; }); };
+  A.adminSaveSettings = function (p) {
+    var a = auth(p, true), vals = p.settings || {}, changed = [];
+    CB_DEFAULT_SETTINGS.forEach(function (d) {
+      if (vals[d[0]] === undefined || str(vals[d[0]]) === S(d[0])) return;
+      var v = str(vals[d[0]]); changed.push(d[0]);
+      if (byId('Settings', d[0])) store.update('Settings', d[0], { value: v }); else store.insert('Settings', { id: d[0], value: v, description: d[2] });
+    });
+    _settings = null;
+    if (changed.length) log(a.username, 'Settings saved', changed.join(', '));
+    return A.adminSettings(p);
+  };
+  A.adminLogs = function (p) { auth(p, true); return newest(store.all('AdminLogs')).slice(0, 300).map(function (l) { return { date: num(l.date), admin: str(l.admin), action: str(l.action), details: str(l.details) }; }); };
+  A.adminPostbacks = function (p) {
+    auth(p, true);
+    return newest(store.all('Postbacks')).filter(function (l) { return !p.wall || str(l.wall) === str(p.wall); }).slice(0, 300).map(function (l) {
+      return { date: num(l.date), wall: str(l.wall), txid: str(l.txid), username: str(l.username), amount: str(l.amount), revenue: str(l.revenue), status: str(l.status), params: str(l.params), result: str(l.result) };
+    });
+  };
+  A.adminDeleteChat = function (p) { var a = auth(p, true); var c = byId('Chat', p.id); if (c) { store.remove('Chat', c.id); log(a.username, 'Chat deleted', str(c.username) + ': ' + str(c.message).slice(0, 60)); } return A.chatList(); };
+  A.adminTickets = function (p) { auth(p, true); return newest(store.all('Tickets')).map(function (k) { return { id: str(k.id), name: str(k.name), email: str(k.email), subject: str(k.subject), message: str(k.message), status: str(k.status), date: num(k.date) }; }); };
+  A.adminSetTicket = function (p) { var a = auth(p, true); if (byId('Tickets', p.id)) { store.update('Tickets', p.id, { status: str(p.status) === 'Closed' ? 'Closed' : 'Open' }); log(a.username, 'Ticket ' + str(p.status), str(p.id)); } return A.adminTickets(p); };
+
+  // ================= OFFERWALLS & POSTBACKS =================
+  var WALL_FIELDS = ['name', 'category', 'description', 'badge', 'color', 'wallUrl', 'embed', 'active', 'postbackParams', 'paramUser', 'paramTx', 'paramAmount', 'amountMultiplier',
+    'paramPayout', 'paramStatus', 'reversalValues', 'pendingValues', 'paramOffer', 'hashParam', 'hashAlgo', 'hashTemplate', 'secret', 'successResponse', 'sort'];
+  var HASH_ALGOS = ['none', 'md5', 'sha1', 'sha256', 'sha512', 'hmac-sha1', 'hmac-sha256', 'hmac-sha512'];
+  function list(s) { return str(s).split(',').map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean); }
+  function fillTpl(t, p, secret) { return str(t).replace(/\{([A-Za-z0-9_]+)\}/g, function (m, k) { return k === 'secret' ? secret : (p[k] != null ? str(p[k]) : ''); }); }
+  function signWall(w, p) { return lc(env.digest(lc(w.hashAlgo), fillTpl(w.hashTemplate, p, str(w.secret)), str(w.secret))); }
+  function wallsSorted() { return store.all('Offerwalls').slice().sort(function (a, b) { return num(a.sort) - num(b.sort); }); }
+
+  A.offerwalls = function (p) {
+    var u = auth(p);
+    return wallsSorted().filter(function (w) { return str(w.active) === 'true' && str(w.wallUrl); }).map(function (w) {
+      var url = str(w.wallUrl).replace(/\{user_id\}/g, encodeURIComponent(str(u.id))).replace(/\{username\}/g, encodeURIComponent(str(u.username)));
+      return { id: str(w.id), name: str(w.name), category: str(w.category) || 'offers', description: str(w.description), badge: str(w.badge), color: str(w.color) || '#1667b8', embed: str(w.embed) === 'true', url: url };
+    });
+  };
+
+  function wallPostback(w, p, info) {
+    if (str(w.active) !== 'true') fail('offerwall is not active');
+    if (!str(w.postbackKey) || str(p.key) !== str(w.postbackKey)) fail('bad key');
+    if (lc(w.hashAlgo || 'none') !== 'none') {
+      var got = lc(p[str(w.hashParam) || 'hash']);
+      if (!got || got !== signWall(w, p)) fail('bad hash');
+    }
+    var u = findUser(p[str(w.paramUser) || 'user']);
+    if (!u) fail('unknown user');
+    info.username = str(u.username);
+    var txid = info.txid;
+    if (!txid) fail('missing transaction id');
+    var mult = str(w.amountMultiplier) === '' ? 1 : num(w.amountMultiplier);
+    var amt = r2(num(p[str(w.paramAmount) || 'amt']) * mult);
+    if (w.paramPayout) info.revenue = num(p[str(w.paramPayout)]);
+    var raw = w.paramStatus ? lc(p[str(w.paramStatus)]) : '';
+    var kind = raw && list(w.pendingValues).indexOf(raw) >= 0 ? 'pending' : ((raw && list(w.reversalValues).indexOf(raw) >= 0) || amt < 0 ? 'reversal' : 'credit');
+    info.kind = kind; info.amount = amt;
+    if (store.all('Postbacks').some(function (b) { return str(b.wall) === str(w.id) && str(b.txid) === txid && str(b.status) === kind && str(b.result).indexOf('OK') === 0; })) return 'OK duplicate ignored';
+    var ref = 'wall:' + w.id + ':' + txid, offer = w.paramOffer ? str(p[str(w.paramOffer)]) : '';
+    var desc = (str(w.name) + (offer ? ': ' + offer : ': offer')).slice(0, 140);
+    if (kind === 'pending') return 'OK pending (credited when approved)';
+    if (kind === 'credit') {
+      if (amt <= 0) fail('amount must be above 0');
+      if (str(u.status) === 'banned') fail('user is banned');
+      credit(u, 'offer', desc, amt, ref);
+      return 'OK credited ' + amt;
+    }
+    var orig = store.all('Transactions').filter(function (t) { return str(t.ref) === ref && str(t.type) === 'offer' && str(t.status) === 'Credited'; })[0];
+    var back = orig ? Math.abs(num(orig.amount)) : Math.abs(amt);
+    if (!back) fail('nothing to reverse');
+    credit(u, 'chargeback', 'Chargeback — ' + desc, -back, ref + ':rev');
+    if (orig) store.update('Transactions', orig.id, { status: 'Reversed' });
+    store.all('Transactions').filter(function (t) { return str(t.type) === 'referral' && str(t.ref) === str(u.id) + '|' + ref && str(t.status) === 'Credited'; }).forEach(function (t) {
+      var r = byId('Users', t.userId);
+      if (r) credit(r, 'chargeback', 'Referral chargeback — ' + u.username, -Math.abs(num(t.amount)), '');
+      store.update('Transactions', t.id, { status: 'Reversed' });
+    });
+    info.amount = -back;
+    return 'OK reversed ' + back;
+  }
+
+  /* Offer-network postback (GET). Returns the text body to send back to the network. */
+  A.postback = function (p) {
+    var w = p.wall ? byId('Offerwalls', p.wall) : null, result;
+    var info = { txid: w ? str(p[str(w.paramTx) || 'tx']) : '', username: '', amount: '', revenue: '', kind: '' };
+    try {
+      if (!w) fail('unknown offerwall "' + str(p.wall) + '"');
+      result = wallPostback(w, p, info);
+    } catch (e) { result = 'ERROR ' + e.message; }
+    var safe = Object.keys(p).filter(function (k) { return ['secret', 'action', 'key', 'token', '_test'].indexOf(k) < 0; }).map(function (k) { return k + '=' + str(p[k]); }).join('&');
+    store.insert('Postbacks', { id: newId('B'), date: now(), wall: w ? str(w.id) : str(p.wall), txid: info.txid, username: info.username, amount: info.amount, revenue: info.revenue, status: info.kind, result: (p._test ? '[TEST] ' : '') + result, params: safe.slice(0, 1000) });
+    return result.indexOf('OK') === 0 ? (str(w.successResponse) || '1') : result;
+  };
+
+  function wallAdminView(w) {
+    var o = { id: str(w.id), postbackKey: str(w.postbackKey) };
+    WALL_FIELDS.forEach(function (k) { o[k] = str(w[k]); });
+    var pbs = store.all('Postbacks').filter(function (b) { return str(b.wall) === str(w.id); });
+    o.postbacks = pbs.length;
+    o.errors = pbs.filter(function (b) { return str(b.result).indexOf('ERROR') >= 0; }).length;
+    o.earned = r2(pbs.filter(function (b) { return str(b.result).indexOf('OK credited') >= 0 && str(b.result).indexOf('[TEST]') < 0; }).reduce(function (a, b) { return a + num(b.amount); }, 0));
+    return o;
+  }
+  A.adminWalls = function (p) { auth(p, true); return { walls: wallsSorted().map(wallAdminView), postbackBaseUrl: S('postbackBaseUrl'), algos: HASH_ALGOS }; };
+  A.adminSaveWall = function (p) {
+    var a = auth(p, true), w = p.wall || {}, id = lc(w.id).trim();
+    if (!/^[a-z0-9_-]{2,30}$/.test(id)) fail('Wall ID must be 2–30 lowercase letters, numbers, - or _ (e.g. timewall).');
+    var row = {};
+    WALL_FIELDS.forEach(function (k) { row[k] = w[k] === undefined ? '' : str(w[k]).trim(); });
+    row.active = row.active === 'true' || w.active === true ? 'true' : 'false';
+    row.embed = row.embed === 'true' || w.embed === true ? 'true' : 'false';
+    if (!row.name) fail('Give the offerwall a name.');
+    row.hashAlgo = lc(row.hashAlgo || 'none');
+    if (HASH_ALGOS.indexOf(row.hashAlgo) < 0) fail('Unknown hash type.');
+    if (row.hashAlgo !== 'none' && (!row.secret || !row.hashTemplate)) fail('A hash check needs the secret key and the hash formula.');
+    if (row.active === 'true' && !row.wallUrl) fail('Paste the offerwall link before activating it.');
+    if (row.wallUrl && row.wallUrl.indexOf('{user_id}') < 0 && row.wallUrl.indexOf('{username}') < 0) fail('The offerwall link must contain {user_id} (or {username}).');
+    var existing = byId('Offerwalls', id);
+    if (p.isNew && existing) fail('An offerwall with ID "' + id + '" already exists.');
+    if (existing) { if (p.newKey) row.postbackKey = env.rand(24); store.update('Offerwalls', id, row); }
+    else { row.id = id; row.postbackKey = env.rand(24); store.insert('Offerwalls', row); }
+    log(a.username, 'Offerwall ' + (existing ? 'edited' : 'added'), row.name);
+    return A.adminWalls(p);
+  };
+  A.adminDeleteWall = function (p) { var a = auth(p, true), w = byId('Offerwalls', p.id); if (w) { store.remove('Offerwalls', w.id); log(a.username, 'Offerwall deleted', str(w.name)); } return A.adminWalls(p); };
+  function buildTest(w, u, amount, status, txid) {
+    var q = { action: 'postback', wall: str(w.id), key: str(w.postbackKey), _test: '1' };
+    q[str(w.paramUser) || 'user'] = str(u.id);
+    q[str(w.paramTx) || 'tx'] = txid;
+    q[str(w.paramAmount) || 'amt'] = str(amount);
+    if (w.paramPayout) q[str(w.paramPayout)] = str(usd(amount));
+    if (w.paramOffer) q[str(w.paramOffer)] = 'Test offer';
+    if (w.paramStatus) q[str(w.paramStatus)] = status;
+    if (lc(w.hashAlgo || 'none') !== 'none') q[str(w.hashParam) || 'hash'] = signWall(w, q);
+    return q;
+  }
+  A.adminTestPostback = function (p) {
+    auth(p, true);
+    var w = byId('Offerwalls', p.id);
+    if (!w) fail('Offerwall not found.');
+    if (str(w.active) !== 'true') fail('Activate the offerwall first.');
+    var u = findUser(p.username);
+    if (!u) fail('No member named "' + str(p.username) + '".');
+    var rev = !!p.reverse, status = rev ? (list(w.reversalValues)[0] || '') : (p.status || 'credit');
+    if (rev && !status && num(p.amount) > 0) p.amount = -num(p.amount);
+    var txid = str(p.txid) || ('TEST' + now().toString(36).toUpperCase());
+    var q = buildTest(w, u, p.amount || '100', status, txid);
+    return { response: A.postback(q), txid: txid, sent: Object.keys(q).filter(function (k) { return k !== '_test'; }).map(function (k) { return k + '=' + str(q[k]); }).join('&') };
+  };
+  /* Lets the bundled demo wall fire a real signed postback through the "demo" offerwall (only when demoMode = true). */
+  A.demoWallComplete = function (p) {
+    var u = auth(p), w = byId('Offerwalls', 'demo');
+    if (!w || str(w.active) !== 'true' || S('demoMode') !== 'true') fail('The demo offerwall is turned off.');
+    var amt = Math.min(Math.max(r2(p.amount), 1), 5000);
+    var body = A.postback(buildTest(w, u, amt, 'credit', 'DEMO-' + str(p.task) + '-' + now().toString(36)));
+    return { response: body, user: pub(byId('Users', u.id)) };
+  };
+
+  return {
+    handle: function (action, params) {
+      if (!Object.prototype.hasOwnProperty.call(A, action)) fail('Unknown action: ' + action);
+      return A[action](params || {});
+    },
+    actions: A
+  };
+}
+
+/* Creates the starting rows. demo=true also adds sample members, earnings, payouts and chat. */
+function CB_Seed(store, env, opts) {
+  opts = opts || {};
+  var t = env.now(), DAY = 86400000;
+  function has(table) { return store.all(table).length > 0; }
+  if (!has('Settings')) CB_DEFAULT_SETTINGS.forEach(function (d) { store.insert('Settings', { id: d[0], value: d[0] === 'demoMode' && opts.demo ? 'true' : d[1], description: d[2] }); });
+  if (!has('Rewards')) {
+    [ // id, name, category, minCoins, feeCoins, denoms, field, color
+      ['ltc', 'Litecoin (LTC)', 'crypto', 250, 0, '', 'LTC wallet address', '#5b7fa8'],
+      ['sol', 'Solana (SOL)', 'crypto', 250, 0, '', 'SOL wallet address', '#7b3fb8'],
+      ['doge', 'Dogecoin (DOGE)', 'crypto', 500, 0, '', 'DOGE wallet address', '#c2a633'],
+      ['btc', 'Bitcoin (BTC)', 'crypto', 2000, 100, '', 'BTC wallet address', '#e8901a'],
+      ['paypal', 'PayPal Cash', 'cash', 5000, 0, '', 'PayPal email', '#1667b8'],
+      ['amazon', 'Amazon Gift Card', 'giftcard', 5000, 0, '5000,10000,25000', '', '#333333'],
+      ['steam', 'Steam Gift Card', 'giftcard', 10000, 0, '10000,20000,50000', '', '#1b2838'],
+      ['roblox', 'Roblox Gift Card', 'giftcard', 10000, 0, '10000,25000', '', '#c0261b'],
+      ['visa', 'Prepaid Visa', 'giftcard', 10000, 500, '10000,25000', 'Email for delivery', '#0f4f93']
+    ].forEach(function (r, i) { store.insert('Rewards', { id: r[0], name: r[1], category: r[2], minCoins: r[3], feeCoins: r[4], denoms: r[5], field: r[6], color: r[7], active: 'true', sort: i + 1 }); });
+  }
+  if (!has('PromoCodes')) store.insert('PromoCodes', { id: 'WELCOME', coins: 50, maxUses: 0, uses: 0, expires: '', active: 'true', note: 'New member code' });
+  if (!has('Offerwalls')) {
+    ['timewall', 'lootably', 'adgate'].forEach(function (k) {
+      var r = { id: k, active: 'false', wallUrl: '', secret: '', postbackKey: env.rand(24) };
+      Object.keys(CB_WALL_PRESETS[k]).forEach(function (f) { if (f !== 'help') r[f] = CB_WALL_PRESETS[k][f]; });
+      store.insert('Offerwalls', r);
+    });
+    if (opts.demo) {
+      store.insert('Offerwalls', { id: 'demo', name: 'Demo Wall', category: 'tasks', badge: 'TEST', color: '#c0261b', embed: 'true', sort: '0', active: 'true',
+        description: 'Pretend offerwall that fires real signed postbacks.', wallUrl: 'demo-wall.html?uid={user_id}', postbackKey: env.rand(24),
+        postbackParams: 'user={user}&tx={tx}&amt={amt}&status={status}&hash={hash}', paramUser: 'user', paramTx: 'tx', paramAmount: 'amt', amountMultiplier: '1',
+        paramPayout: '', paramStatus: 'status', reversalValues: 'chargeback', pendingValues: '', paramOffer: '', hashParam: 'hash', hashAlgo: 'sha256',
+        hashTemplate: '{user}{tx}{amt}{secret}', secret: env.rand(16), successResponse: '1' });
+    }
+  }
+  if (!has('Users') && opts.adminPassword) {
+    var r0 = CB_Core(store, env).handle('register', { username: 'admin', email: opts.adminEmail || 'admin@example.com', password: opts.adminPassword });
+    store.update('Users', r0.user.id, { role: 'admin' });
+    store.remove('Sessions', r0.token);
+  }
+  if (opts.demo && store.all('Users').length <= 1) {
+    var c = CB_Core(store, env);
+    ['cashking88', 'jenny_b', 'xXgamerXx', 'moneymom2', 'n00bslayer'].forEach(function (n, i) {
+      var r = c.handle('register', { username: n, email: n + '@example.com', password: 'demo123', ref: i === 1 || i === 4 ? 'cashking88' : '' });
+      store.remove('Sessions', r.token);
+    });
+    var users = store.all('Users');
+    function u(n) { return users.filter(function (x) { return x.username === n; })[0]; }
+    var walls = ['TimeWall: Rate 5 images', 'Lootably: Coin Master lvl 30', 'AdGate Media: Shopping survey', 'TimeWall: Visit site 30s', 'Lootably: Install & open app'];
+    [['cashking88', 7], ['jenny_b', 5], ['xXgamerXx', 4], ['moneymom2', 6], ['n00bslayer', 2]].forEach(function (x, i) {
+      var uu = u(x[0]);
+      for (var k = 0; k < x[1]; k++) {
+        var amt = [35, 420, 1250, 8, 900, 260, 3100][(k + i) % 7], when = t - ((k * 5 + i) % 30) * 3600000 - k * 60000;
+        store.insert('Transactions', { id: 'TD' + i + k, userId: uu.id, username: uu.username, type: 'offer', description: walls[(k + i) % walls.length], amount: amt, status: 'Credited', date: when, ref: 'seed' });
+        store.update('Users', uu.id, { balance: Math.round((Number(uu.balance) + amt) * 100) / 100, lifetime: Math.round((Number(uu.lifetime) + amt) * 100) / 100 });
+      }
+    });
+    store.update('Users', u('cashking88').id, { lifetime: 18760 });
+    [['cashking88', 'ltc', 'Litecoin (LTC)', 1000, 2], ['jenny_b', 'amazon', 'Amazon Gift Card', 5000, 3], ['xXgamerXx', 'steam', 'Steam Gift Card', 10000, 4], ['moneymom2', 'paypal', 'PayPal Cash', 5000, 5]].forEach(function (x, i) {
+      var uu = u(x[0]);
+      store.insert('Withdrawals', { id: 'WD' + i, userId: uu.id, username: uu.username, reward: x[1], rewardName: x[2], coins: x[3], usd: x[3] / 1000, fee: 0, address: x[0] + '@example.com', status: 'Paid', requested: t - x[4] * DAY - 3600000, processed: t - x[4] * DAY, note: '' });
+    });
+    store.insert('Withdrawals', { id: 'WD9', userId: u('moneymom2').id, username: 'moneymom2', reward: 'sol', rewardName: 'Solana (SOL)', coins: 1500, usd: 1.5, fee: 0, address: '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU', status: 'Pending', requested: t - 7200000, processed: '', note: '' });
+    [['jenny_b', 'just cashed out LTC, came in 10 min :)'], ['xXgamerXx', 'timewall is paying good today'], ['n00bslayer', 'how do i use promo codes?'], ['moneymom2', 'Earn tab → promo box. WELCOME works'], ['admin', 'Weekly leaderboard prizes doubled this week!']].forEach(function (s, i) {
+      store.insert('Chat', { id: 'C90' + i, username: s[0], message: s[1], date: t - (5 - i) * 400000 });
+    });
+    store.insert('Tickets', { id: 'K900', name: 'Sam', email: 'sam@example.com', subject: 'Offer not credited', message: 'Finished the Coin Master offer yesterday but no coins yet.', status: 'Open', date: t - 5 * 3600000 });
+    store.insert('GiftCards', { id: 'G900', reward: 'amazon', coins: 5000, code: 'DEMO-AMZN-1234', status: 'Available', assignedTo: '', date: t });
+  }
+}
+
+
+/* ============================================================
+ *  Google Sheets glue
+ * ============================================================ */
+function getSpreadsheet_() {
+  return SPREADSHEET_ID ? SpreadsheetApp.openById(SPREADSHEET_ID) : SpreadsheetApp.getActiveSpreadsheet();
+}
+
+var ENV_ = {
+  now: function () { return Date.now(); },
+  hash: function (s) {
+    return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8)
+      .map(function (b) { var h = ((b + 256) % 256).toString(16); return h.length < 2 ? '0' + h : h; }).join('');
+  },
+  digest: function (algo, text, key) {
+    var U = Utilities, b, A = U.DigestAlgorithm, M = U.MacAlgorithm, C = U.Charset.UTF_8;
+    var plain = { md5: A.MD5, sha1: A.SHA_1, sha256: A.SHA_256, sha512: A.SHA_512 };
+    var mac = { 'hmac-md5': M.HMAC_MD5, 'hmac-sha1': M.HMAC_SHA_1, 'hmac-sha256': M.HMAC_SHA_256, 'hmac-sha512': M.HMAC_SHA_512 };
+    if (plain[algo]) b = U.computeDigest(plain[algo], text, C);
+    else if (mac[algo]) b = U.computeHmacSignature(mac[algo], text, key || '', C);
+    else throw new Error('Unknown hash type ' + algo);
+    return b.map(function (x) { var h = ((x + 256) % 256).toString(16); return h.length < 2 ? '0' + h : h; }).join('');
+  },
+  rand: function (n) { var s = ''; while (s.length < n) s += Utilities.getUuid().replace(/-/g, ''); return s.slice(0, n); },
+  sendMail: function (to, subject, body) { if (to) MailApp.sendEmail(to, subject, body); }
+};
+
+/** Table store backed by sheets. Every value is written as plain text so Sheets never reformats it. */
+function SheetStore_(ss) { this.ss = ss; this.cache = {}; }
+SheetStore_.prototype.sheet_ = function (t) {
+  var sh = this.ss.getSheetByName(t);
+  if (!sh) throw new Error('Sheet "' + t + '" is missing. Run setupSheets() in the Apps Script editor.');
+  return sh;
+};
+SheetStore_.prototype.all = function (t) {
+  if (this.cache[t]) return this.cache[t].rows;
+  var sh = this.sheet_(t), last = sh.getLastRow(), cols = Math.max(sh.getLastColumn(), 1);
+  var header = sh.getRange(1, 1, 1, cols).getValues()[0].map(String);
+  var rows = [];
+  if (last > 1) {
+    sh.getRange(2, 1, last - 1, cols).getValues().forEach(function (v, i) {
+      if (v[0] === '' || v[0] === null) return;
+      var o = { _row: i + 2 };
+      header.forEach(function (h, j) { if (h) o[h] = v[j] instanceof Date ? v[j].getTime() : v[j]; });
+      rows.push(o);
+    });
+  }
+  this.cache[t] = { header: header, rows: rows };
+  return rows;
+};
+SheetStore_.prototype.rowValues_ = function (t, o) {
+  return this.cache[t].header.map(function (h) { var v = o[h]; return v === null || v === undefined ? '' : String(v); });
+};
+SheetStore_.prototype.insert = function (t, r) {
+  this.all(t);
+  var sh = this.sheet_(t), n = sh.getLastRow() + 1, vals = this.rowValues_(t, r);
+  sh.getRange(n, 1, 1, vals.length).setNumberFormat('@').setValues([vals]);
+  var o = { _row: n }; for (var k in r) o[k] = r[k];
+  this.cache[t].rows.push(o);
+  return o;
+};
+SheetStore_.prototype.update = function (t, id, p) {
+  var rows = this.all(t);
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i].id) === String(id)) {
+      for (var k in p) rows[i][k] = p[k];
+      var vals = this.rowValues_(t, rows[i]);
+      this.sheet_(t).getRange(rows[i]._row, 1, 1, vals.length).setNumberFormat('@').setValues([vals]);
+      return;
+    }
+  }
+};
+SheetStore_.prototype.remove = function (t, id) {
+  var rows = this.all(t);
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i].id) === String(id)) { this.sheet_(t).deleteRow(rows[i]._row); delete this.cache[t]; return; }
+  }
+};
+
+/* ============================================================
+ *  Web app endpoints
+ * ============================================================ */
+function run_(p) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    var core = CB_Core(new SheetStore_(getSpreadsheet_()), ENV_);
+    return { ok: true, data: core.handle(String(p.action || ''), p) };
+  } catch (err) {
+    return { ok: false, error: err.userMsg ? err.message : 'Server error: ' + err.message };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
+/** The website sends every request here as a JSON POST. */
+function doPost(e) {
+  var p = {};
+  try { p = JSON.parse(e.postData.contents); } catch (x) { return json_({ ok: false, error: 'Bad request' }); }
+  if (p.action === 'postback') return json_({ ok: false, error: 'Use GET for postbacks' });
+  return json_(run_(p));
+}
+
+/** GET is used for offer-network postbacks, and as a simple "is it running?" check. */
+function doGet(e) {
+  var p = (e && e.parameter) || {};
+  if (p.action === 'postback') {
+    var r = run_(p);
+    return ContentService.createTextOutput(r.ok ? String(r.data) : 'ERROR ' + r.error).setMimeType(ContentService.MimeType.TEXT);
+  }
+  return json_({ ok: true, data: 'CashBlitz (compact) API is running. Point js/config.js API_URL at this URL.' });
+}
+
+/* ============================================================
+ *  Setup & maintenance (run from the editor or the CashBlitz menu)
+ * ============================================================ */
+function setupSheets() {
+  var ss = getSpreadsheet_();
+  Object.keys(CB_SCHEMA).forEach(function (name) {
+    var cols = CB_SCHEMA[name];
+    var sh = ss.getSheetByName(name) || ss.insertSheet(name);
+    var lastCol = sh.getLastColumn();
+    var have = lastCol ? sh.getRange(1, 1, 1, lastCol).getValues()[0].map(String) : [];
+    if (!have.join('')) {
+      sh.getRange(1, 1, 1, cols.length).setValues([cols]);
+    } else {
+      cols.forEach(function (c) { if (have.indexOf(c) < 0) { have.push(c); sh.getRange(1, have.length).setValue(c); } });
+    }
+    var width = sh.getLastColumn();
+    sh.getRange(1, 1, 1, width).setFontWeight('bold').setBackground('#1667b8').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    sh.getRange(2, 1, Math.max(sh.getMaxRows() - 1, 1), width).setNumberFormat('@');
+  });
+  var first = ss.getSheetByName('Sheet1');
+  if (first && first.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(first);
+
+  var store = new SheetStore_(ss);
+  var hadUsers = store.all('Users').length > 0;
+  var pw = ENV_.rand(10);
+  var email = '';
+  try { email = Session.getEffectiveUser().getEmail(); } catch (e) {}
+  CB_Seed(store, ENV_, { adminPassword: pw, adminEmail: email || 'admin@example.com' });
+
+  var msg = hadUsers
+    ? 'CashBlitz sheets checked and updated. Existing data was kept.'
+    : 'CashBlitz is set up!\n\nAdmin login:\n  username: admin\n  password: ' + pw + '\n\nWrite this down, then change it in Account Settings after logging in.';
+  Logger.log(msg);
+  try { SpreadsheetApp.getUi().alert(msg); } catch (e) {}
+  return msg;
+}
+
+/** Gives the "admin" account a new random password (shown in a popup / the log). */
+function resetAdminPassword() {
+  var store = new SheetStore_(getSpreadsheet_());
+  var admin = store.all('Users').filter(function (u) { return String(u.username).toLowerCase() === 'admin'; })[0];
+  if (!admin) throw new Error('No user named "admin". Run setupSheets() first.');
+  var pw = ENV_.rand(10), salt = ENV_.rand(16);
+  store.update('Users', admin.id, { salt: salt, passHash: 'h_' + ENV_.hash(salt + ':' + pw), role: 'admin', status: 'active' });
+  var msg = 'New admin password: ' + pw;
+  Logger.log(msg);
+  try { SpreadsheetApp.getUi().alert(msg); } catch (e) {}
+}
+
+/** Deletes expired login sessions. Optional: add a daily time-driven trigger for it. */
+function cleanSessions() {
+  var store = new SheetStore_(getSpreadsheet_()), now = Date.now(), n = 0;
+  store.all('Sessions').slice().forEach(function (s) { if (Number(s.expires) < now) { store.remove('Sessions', s.id); store.all('Sessions'); n++; } });
+  Logger.log('Removed ' + n + ' expired sessions');
+}
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('CashBlitz')
+    .addItem('Set up / repair sheets', 'setupSheets')
+    .addItem('Reset admin password', 'resetAdminPassword')
+    .addItem('Clean expired sessions', 'cleanSessions')
+    .addToUi();
+}

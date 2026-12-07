@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CashBlitz.com — Earn Free Crypto &amp; Gift Cards!</title>
+<meta name="description" content="Earn free coins playing games, doing tasks and surveys. Cash out in Bitcoin, Litecoin, Solana, PayPal and gift cards.">
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="images/logo-coin.svg">
+</head>
+<body data-page="home">
+<div class="wrap"><div id="hdr"></div>
+<div class="hero">
+ <div class="pitch">
+  <img class="burst" src="images/starburst-new.svg" alt="">
+  <h1>Get paid to play games<br>&amp; do <span>easy tasks!</span></h1>
+  <ul>
+   <li><b>Free coins</b> for every game, app, survey and task you complete</li>
+   <li>Cash out from <b>$0.25</b> in Litecoin, Solana &amp; more — usually within minutes</li>
+   <li>Free faucet every hour, promo codes, and <b>daily leaderboard prizes</b></li>
+   <li><span id="s-rate">1,000 coins = $1.00</span> — no fees on most rewards</li>
+  </ul>
+  <div class="stat"><div><b id="s-members">0</b><span>Members</span></div><div><b id="s-paid">$0.00</b><span>Paid out</span></div><div><b id="s-bonus">0</b><span>Sign-up bonus coins</span></div></div>
+  <p class="msg info hidden" id="demo-hint" style="margin-top:8px">Demo: log in as <b>cashking88 / demo123</b> or admin <b>admin / admin123</b>.</p>
+ </div>
+ <div class="join" id="joinbox">
+  <div class="tabs"><button type="button" data-tab="join">SIGN UP FREE</button><button type="button" data-tab="login">LOGIN</button></div>
+  <form class="f" id="f-join">
+   <label>Username<input type="text" name="username" required maxlength="20" autocomplete="username"></label>
+   <label>Email<input type="email" name="email" required autocomplete="email"></label>
+   <div class="g2"><label>Password<input type="password" name="password" required minlength="6" autocomplete="new-password"></label><label>Again<input type="password" name="password2" required autocomplete="new-password"></label></div>
+   <label class="ck"><input type="checkbox" name="agree"> I agree to the <a href="help.html#terms" target="_blank">Terms</a> &amp; am 16+</label>
+   <span class="muted" id="ref-note"></span>
+   <p class="msg hidden"></p>
+   <button class="btn btn-g btn-lg btn-blk" type="submit">Create Free Account &raquo;</button>
+  </form>
+  <form class="f hidden" id="f-login">
+   <label>Username or email<input type="text" name="username" required autocomplete="username"></label>
+   <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
+   <p class="msg hidden"></p>
+   <button class="btn btn-k btn-lg btn-blk" type="submit">Login &raquo;</button>
+   <a class="muted" href="help.html#contact">Forgot password?</a>
+  </form>
+ </div>
+</div>
+<div class="content">
+ <div class="main">
+  <div class="box" id="how"><div class="bh g"><span>How It Works</span></div><div class="bb steps">
+   <div><img src="images/step-1.svg" alt=""><span><b>Sign up free</b><br>Takes 20 seconds. Get bonus coins instantly.</span></div>
+   <div><img src="images/step-2.svg" alt=""><span><b>Earn coins</b><br>Play games, try apps, do tasks &amp; surveys on our offerwalls.</span></div>
+   <div><img src="images/step-3.svg" alt=""><span><b>Cash out</b><br>Crypto, PayPal or gift cards — fast.</span></div>
+  </div></div>
+  <div class="box" id="rewards"><div class="bh o"><span>Rewards</span></div><div class="bb" id="rw-list"></div></div>
+  <div class="row">
+   <div class="box"><div class="bh"><span>&#9889; Live Earnings</span></div><div id="feed"></div></div>
+   <div class="box"><div class="bh"><span><img src="images/badge-paying.svg" alt="">Recent Payouts</span></div><div id="paid"></div></div>
+  </div>
+ </div>
+</div>
+<div id="ftr"></div></div>
+<script src="js/config.js"></script>
+<script src="js/core.js"></script>
+<script src="js/api.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/site.js"></script>
+</body>
+</html>
