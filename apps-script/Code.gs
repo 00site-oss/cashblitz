@@ -27,7 +27,7 @@ var SPREADSHEET_ID = '';
  */
 var CB_SCHEMA = {
   Users: ['id', 'username', 'email', 'passHash', 'salt', 'role', 'balance', 'lifetime', 'referrer', 'status', 'joined', 'lastLogin', 'lastFaucet', 'note'],
-  Sessions: ['id', 'userId', 'expires'],
+  Sessions: ['id', 'userId', 'expires', 'scope'],
   Transactions: ['id', 'userId', 'username', 'type', 'description', 'amount', 'status', 'date', 'ref'],
   Withdrawals: ['id', 'userId', 'username', 'reward', 'rewardName', 'coins', 'usd', 'fee', 'address', 'status', 'requested', 'processed', 'note'],
   Rewards: ['id', 'name', 'category', 'minCoins', 'feeCoins', 'denoms', 'field', 'color', 'active', 'sort', 'logo'],
@@ -59,6 +59,7 @@ var CB_DEFAULT_SETTINGS = [
   ['pollQuestion', 'What do you like to earn with most?', 'Daily Bonus Poll question (members can vote once per day)'],
   ['pollOptions', 'Surveys,Games,Apps,Videos', 'Poll answers, comma separated'],
   ['pollCoins', '2', 'Bonus coins for voting in the daily poll (0 = none)'],
+  ['adminPin', '', 'PIN code for the admin login keypad (digits; blank = no PIN). Set one!'],
   ['demoMode', 'false', 'true = the built-in Demo Offerwall can credit coins (testing only)'],
   ['announcement', 'Welcome to CashBlitz! Use promo code WELCOME for free coins.', 'Banner on the Earn page'],
   ['siteUrl', '', 'Public URL of your site (for referral links)'],
@@ -169,9 +170,9 @@ function CB_Core(store, env) {
   }
 
   // ---- sessions ----
-  function makeSession(u) {
+  function makeSession(u, scope) {
     var token = 't_' + env.rand(32);
-    store.insert('Sessions', { id: token, userId: u.id, expires: now() + 30 * DAY });
+    store.insert('Sessions', { id: token, userId: u.id, expires: now() + (scope === 'admin' ? 1 : 30) * DAY, scope: scope || '' });
     store.update('Users', u.id, { lastLogin: now() });
     return token;
   }
@@ -182,6 +183,7 @@ function CB_Core(store, env) {
     if (!u) fail('Please log in first.');
     if (str(u.status) === 'banned') fail('Your account has been suspended. Contact support.');
     if (needAdmin && str(u.role) !== 'admin') fail('Admins only.');
+    if (needAdmin && str(s.scope) !== 'admin') fail('Please log in to the admin panel.');
     if (now() - num(u.lastLogin) > 5 * MIN) { store.update('Users', u.id, { lastLogin: now() }); u.lastLogin = now(); }
     return u;
   }
@@ -234,12 +236,13 @@ function CB_Core(store, env) {
       .map(function (t) { return { username: str(t.username), what: str(t.description).split(':')[0].slice(0, 30), coins: r2(t.amount), date: num(t.date) }; });
     var users = store.all('Users'), t0 = now();
     return {
-      members: users.length, online: Math.max(1, users.filter(function (u) { return t0 - num(u.lastLogin) < 15 * MIN; }).length),
+      members: users.length, newToday: users.filter(function (u) { return num(u.joined) >= dayStart(t0); }).length, online: Math.max(1, users.filter(function (u) { return t0 - num(u.lastLogin) < 15 * MIN; }).length),
       completedOffers: offers.length, earnedUsd: usd(offers.reduce(function (a, t) { return a + num(t.amount); }, 0)),
       paidUsd: r2(paid.reduce(function (a, p) { return a + num(p.usd); }, 0)),
       coinsPerDollar: cpd(), signupBonus: num(S('signupBonus')), referralPercent: num(S('referralPercent')), siteName: S('siteName'),
       feed: feed,
       withdrawals: newest(paid, 'processed').slice(0, 8).map(function (p) { return { username: mask(p.username), rewardName: str(p.rewardName), usd: r2(p.usd), date: num(p.processed) }; }),
+      walls: wallsSorted().filter(function (w) { return str(w.active) === 'true' && str(w.wallUrl); }).map(function (w) { return { name: str(w.name), category: str(w.category) || 'offers', color: str(w.color) }; }),
       rewards: rewardsSorted().filter(function (r) { return r.active; }).map(function (r) { return { name: r.name, category: r.category, color: r.color, logo: r.logo, min: r.denoms[0] || r.minCoins }; })
     };
   };
@@ -262,6 +265,14 @@ function CB_Core(store, env) {
     if (!u || hashPw(str(u.salt), str(p.password)) !== str(u.passHash)) fail('Wrong username or password.');
     if (str(u.status) === 'banned') fail('Your account has been suspended. Contact support.');
     return { token: makeSession(u), user: pub(u) };
+  };
+  A.adminLogin = function (p) {
+    var u = findUser(str(p.username).trim());
+    if (!u || hashPw(str(u.salt), str(p.password)) !== str(u.passHash) || str(u.role) !== 'admin') fail('Wrong username or password.');
+    var pin = str(S('adminPin')).trim();
+    if (pin && str(p.pin).trim() !== pin) { log(str(u.username), 'Admin login failed', 'wrong PIN'); fail('Wrong PIN code.'); }
+    log(str(u.username), 'Admin login', 'ok');
+    return { token: makeSession(u, 'admin'), user: pub(u, true), pinRequired: !!pin };
   };
   A.logout = function (p) { if (p.token && byId('Sessions', p.token)) store.remove('Sessions', p.token); return true; };
   function pollKey() { return 'P' + dayStart(now()) + ':' + env.hash(S('pollQuestion')).slice(0, 8); }
@@ -751,7 +762,7 @@ function CB_Seed(store, env, opts) {
   opts = opts || {};
   var t = env.now(), DAY = 86400000;
   function has(table) { return store.all(table).length > 0; }
-  if (!has('Settings')) CB_DEFAULT_SETTINGS.forEach(function (d) { store.insert('Settings', { id: d[0], value: d[0] === 'demoMode' && opts.demo ? 'true' : d[1], description: d[2] }); });
+  if (!has('Settings')) CB_DEFAULT_SETTINGS.forEach(function (d) { store.insert('Settings', { id: d[0], value: opts.demo && d[0] === 'demoMode' ? 'true' : opts.demo && d[0] === 'adminPin' ? '123456' : d[1], description: d[2] }); });
   if (!has('Rewards')) {
     [ // id, name, category, minCoins, feeCoins, denoms, field, color
       ['ltc', 'Litecoin (LTC)', 'crypto', 250, 0, '', 'LTC wallet address', '#5b7fa8'],

@@ -6,7 +6,7 @@
   if (!CFG.API_URL) CFG.API_URL = BUILTIN_API_URL;
   if (CFG.API_URL === 'demo') CFG.API_URL = '';
   window.CB_CONFIG = CFG;
-  var TOKEN_KEY = 'cashblitz_c_token', DB_KEY = 'cashblitz_compact_db_v1';
+  var TOKEN_KEY = (document.body && document.body.getAttribute('data-page') === 'admin') ? 'cashblitz_admin_token' : 'cashblitz_c_token', DB_KEY = 'cashblitz_compact_db_v1';
 
   function sha256(ascii) {
     function rr(v, a) { return (v >>> a) | (v << (32 - a)); }

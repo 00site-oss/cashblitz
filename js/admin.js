@@ -2,20 +2,36 @@
 (function () {
   var U = CB.ui, api = CB.api, $ = U.$, $$ = U.$$, esc = U.esc, T = U.table, box = U.box;
   var pane, P = {}, cur = 'overview';
-  var MENU = [['overview', 'Overview'], ['users', 'Users'], ['withdrawals', 'Withdrawals', 'pendingCount'], ['walls', 'Offerwalls'], ['postbacks', 'Postback Log'], ['promos', 'Promo Codes'],
-    ['rewards', 'Rewards & Stock'], ['leaderboard', 'Leaderboard'], ['chat', 'Chat'], ['tickets', 'Tickets', 'openTickets'], ['settings', 'Settings'], ['logs', 'Admin Logs']];
+  var IC = U.ic;
+  var MENU = [['overview', 'Dashboard', '', IC.chart], ['users', 'Members', '', IC.users], ['withdrawals', 'Withdrawals', 'pendingCount', IC.wallet], ['walls', 'Offerwalls', '', IC.list], ['postbacks', 'Postback Log', '', IC.link],
+    ['promos', 'Promo Codes', '', IC.tag], ['rewards', 'Rewards & Stock', '', IC.cart], ['leaderboard', 'Contests', '', IC.trophy], ['chat', 'Chat', '', IC.chat], ['tickets', 'Support Tickets', 'openTickets', IC.ticket],
+    ['settings', 'Settings', '', IC.gear], ['logs', 'Admin Logs', '', IC.log]];
   var WCATS = ['tasks', 'offers', 'surveys', 'games', 'videos'];
 
+  // ---------- admin login (username + password + optional PIN) ----------
+  function loginScreen(msg) {
+    document.body.innerHTML = '<div class="alogin"><form class="panel f" id="alf" autocomplete="off"><img src="images/logo.svg" alt="CashBlitz"><h2>Admin Panel Login</h2>' +
+      '<label>Username<input type="text" name="username" required autocomplete="username"></label><label>Password<input type="password" name="password" required autocomplete="current-password"></label>' +
+      '<label>PIN code (if set)<input type="password" name="pin" inputmode="numeric" maxlength="12"></label>' +
+      '<p class="msg err' + (msg ? '' : ' hidden') + '">' + esc(msg || '') + '</p><button class="btn btn-g btn-blk" type="submit">Login</button>' +
+      '<div class="pow"><a href="index.html">&larr; Back to site</a>' + (CB.isLive ? '' : ' · Demo: admin / admin123 / PIN 123456') + '</div></form></div>';
+    $('#alf').onsubmit = function (e) {
+      e.preventDefault(); var d = U.fd(this), b = $('button[type=submit]', this), m = $('.msg', this); U.busy(b, true);
+      api('adminLogin', d).then(function (r) { CB.token(r.token); location.reload(); }).catch(function (x) { U.busy(b, false); U.say(m, x.message); });
+    };
+  }
+  if (!CB.token()) { loginScreen(); return; }
   U.boot('admin', 'admin').then(function () {
     pane = $('#pane');
     window.addEventListener('hashchange', route);
-    menu(); route();
-  }).catch(function () {});
+    menu().catch(function (e) { if (/log in|admin/i.test(e.message)) { CB.token(''); loginScreen(e.message); } }); route();
+  }).catch(function (e) { CB.token(''); loginScreen(e && e.message !== 'login' && e.message !== 'admin' ? e.message : ''); });
 
   function menu() {
     return api('adminStats').then(function (s) {
-      $('#amenu').innerHTML = MENU.map(function (m) { var n = m[2] ? s[m[2]] : 0; return '<a href="#' + m[0] + '" data-m="' + m[0] + '"' + (m[0] === cur ? ' class="on"' : '') + '>' + m[1] + (n ? '<i>' + n + '</i>' : '') + '</a>'; }).join('') +
-        '<a href="index.html#earn">&laquo; Member site</a>';
+      $('#amenu').innerHTML = MENU.map(function (m) { var n = m[2] ? s[m[2]] : 0; return '<a href="#' + m[0] + '" data-m="' + m[0] + '"' + (m[0] === cur ? ' class="on"' : '') + '>' + m[3] + m[1] + (n ? '<i>' + n + '</i>' : '') + '</a>'; }).join('') +
+        '<a href="index.html">' + IC.home + 'Member site</a><a href="#" id="alo">' + IC.out + 'Log out</a>';
+      $('#alo').onclick = function (e) { e.preventDefault(); api('logout').catch(function () {}).then(function () { CB.token(''); location.href = 'admin.html'; }); };
       return s;
     });
   }

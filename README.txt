@@ -6,38 +6,42 @@
 
 FILES
 -----
- index.html        The whole member site (classic 2011 3-column layout, one page):
-                     #home  #earn  #offerwalls  #surveys  #wall/ID  #shop (Cash Out)
-                     #leaders (Contests)  #profile (My Account)  #help
-                   Left: Member Navigation, Daily Faucet, Top 10 Earners, Recent Cashouts
-                   Right: Live Shoutbox, Live Offers Completed
-                   Home: banner, offerwall cards, Daily Bonus Poll (Settings → poll*)
-                   Phones: columns stack, bottom icon bar
- admin.html        Admin panel (Overview, Users, Withdrawals, Offerwalls,
-                     Postback Log, Promo Codes, Rewards & Stock, Leaderboard,
-                     Chat, Tickets, Settings, Admin Logs)
- app.html, help.html   Old links — they forward to index.html
- demo-wall.html    Pretend offerwall for testing (demo only)
- css/style.css     All styling (phones: chat opens from the Chat icon)
+ index.html        The whole member site (one page; compact centered box on a dark page):
+                     Header: logo, Balance, Online, Login/Register (or avatar, bell, logout)
+                     Nav: Home, Surveys, Offerwalls, Play Games, Contests, Shop, Cash Out, Forum
+                     Left: Earn Coins, Daily Check-in, Offerwalls, Promo Codes, Refer Friends,
+                           Withdraw Rewards, Help & Support
+                     Right: Community Shoutbox / Live Chat, Recent Payouts
+                     Bottom: live payout ticker.  Phones: bottom icon bar, columns stack.
+                   Routes: #home #earn #surveys #games #apps #quests #offerwalls #wall/ID
+                           #checkin #promo #refer #contests #shop #cashout #account #help #proof #forum
+                   Offerwall categories: surveys -> Paid Surveys, games -> Play Games,
+                     offers/videos -> Mobile App Tasks, tasks -> Fast Quests
+ admin.html        Admin login (username + password + optional PIN), then the panel:
+                     Dashboard, Members, Withdrawals, Offerwalls, Postback Log, Promo Codes,
+                     Rewards & Stock, Contests, Chat, Support Tickets, Settings, Admin Logs
+ images/           All artwork is original (drawn for this project): logo, card icons,
+                   payout icons (letters only, no brand logos).
  js/config.js      API_URL + SITE_NAME
  js/core.js        All site logic (same code runs inside Code.gs)
  js/api.js  js/ui.js  js/site.js  js/admin.js
  apps-script/Code.gs   Google Apps Script backend
  api/postback.js / postback.php   Postback relays
 
+ ADMIN PIN: Settings -> adminPin. Blank = no PIN field needed. Set one after updating
+ (in the Sheet's Settings tab, or Admin -> Settings). Admin sessions last 1 day
+ and are separate from member logins.
+
  UPDATING AN EXISTING SITE: paste the new Code.gs, run "setupSheets" once
- (adds new columns, keeps your data), then Deploy > Manage deployments >
+ (adds new columns/sheets, keeps your data), then Deploy > Manage deployments >
  Edit > New version. Upload the site files.
- Shop fees are now ADDED ON TOP: a $5 card with a 500-coin fee costs 5,500.
- Offerwalls and rewards can have a logo image URL (Admin) — only use logos
- you're allowed to use; without one the name is shown in big letters.
 
 
 1) TRY IT NOW (demo mode)
 -------------------------
  Open index.html (or run  python -m http.server  in this folder and open
  http://localhost:8000). With API_URL empty, data is saved in your browser.
-   Member: cashking88 / demo123        Admin: admin / admin123
+   Member: cashking88 / demo123        Admin: admin / admin123 / PIN 123456
  Footer link "Reset demo data" wipes everything.
  Try: Earn > Demo Wall > complete a task (real signed postback), Faucet,
  promo code WELCOME, Rewards > Amazon 5,000 (instant code from stock).
