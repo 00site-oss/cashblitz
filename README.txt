@@ -11,8 +11,13 @@ FILES
                      Nav: Home, Surveys, Offerwalls, Play Games, Contests, Shop, Cash Out, Forum
                      Left: Earn Coins, Daily Check-in, Offerwalls, Promo Codes, Refer Friends,
                            Withdraw Rewards, Help & Support
-                     Right: Community Shoutbox / Live Chat, Recent Payouts
+                     Top strip: live earnings (member, offerwall, coins)
+                     Right: Chat / Rules / Support tabs, Recent Payouts
                      Bottom: live payout ticker.  Phones: bottom icon bar, columns stack.
+                   Profile: referral program box, custom referral code, hide-level
+                     switch, level bar, tabs Withdrawals / Completed / Held / Chargebacks
+                   Help: Earning, Withdrawing, Website Issues, Contacting Offerwalls,
+                     Contacting Support (form), Terms, Privacy
                    Routes: #home #earn #surveys #games #apps #quests #offerwalls #wall/ID
                            #checkin #promo #refer #contests #shop #cashout #account #help #proof #forum
                    Offerwall categories: surveys -> Paid Surveys, games -> Play Games,

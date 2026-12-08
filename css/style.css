@@ -272,3 +272,33 @@ code, .mono { font-family: Consolas, Menlo, monospace; font-size: 12px; backgrou
 
 html { color-scheme: dark; }
 ::selection { background: #2c7a3f; color: #fff; }
+
+/* live earnings strip (top) */
+.strip { margin-top: 10px; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 5px; }
+.strip > div { display: flex; gap: 6px; width: max-content; animation: slide 70s linear infinite; }
+.strip:hover > div { animation-play-state: paused; }
+@keyframes slide { to { transform: translateX(-50%); } }
+.chip { display: flex; align-items: center; gap: 7px; width: 176px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r); padding: 3px 6px; }
+.chip .av { width: 26px; height: 26px; font-size: 11px; border-radius: 4px; border-width: 1px; }
+.chip span { flex: 1; min-width: 0; line-height: 1.15; } .chip small { display: block; color: var(--muted); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip b { display: block; color: var(--head); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip em { font-style: normal; font-weight: 700; color: #e3b341; background: #0e1115; border-radius: 3px; padding: 2px 6px; font-size: 12px; }
+/* chat tabs */
+.ctabs { display: flex; gap: 4px; padding: 6px; background: linear-gradient(#232a34, #1a2028); border-bottom: 1px solid #000; border-radius: var(--r) var(--r) 0 0; }
+.ctabs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; font: 600 12.5px inherit; font-family: inherit; color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: var(--r); padding: 5px; cursor: pointer; }
+.ctabs button svg { width: 14px; height: 14px; fill: currentColor; }
+.ctabs button.on { color: #fff; background: var(--raise); border-color: var(--line2); }
+#chat .f input, #chat .f select, #chat .f textarea { width: 100%; }
+/* profile */
+.lvbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 700; color: #e3b341; margin-bottom: 6px; flex-wrap: wrap; }
+.lvbar small { font-weight: 400; color: var(--muted); font-size: 12.5px; }
+.switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13.5px; }
+.switch input { appearance: none; width: 36px; height: 20px; border-radius: 10px; background: #0e1115; border: 1px solid var(--line2); position: relative; cursor: pointer; margin: 0; }
+.switch input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: left .15s; }
+.switch input:checked { background: var(--green2); } .switch input:checked::after { left: 18px; background: #fff; }
+.qbtns { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; margin-bottom: 12px; }
+.qbtns button { font: 600 12.5px inherit; font-family: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r); padding: 8px; cursor: pointer; }
+.qbtns button.on { color: #fff; background: var(--raise); border-color: var(--green); }
+@media (max-width: 820px) { .strip { margin-top: 4px; } }
+.chip > .av { flex: none; width: 26px; }
+.f label.switch { flex-direction: row; align-items: center; font-weight: 600; color: var(--text); }

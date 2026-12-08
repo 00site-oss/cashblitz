@@ -26,7 +26,7 @@ var SPREADSHEET_ID = '';
  * an "env" gives time, hashing, randomness and email.
  */
 var CB_SCHEMA = {
-  Users: ['id', 'username', 'email', 'passHash', 'salt', 'role', 'balance', 'lifetime', 'referrer', 'status', 'joined', 'lastLogin', 'lastFaucet', 'note'],
+  Users: ['id', 'username', 'email', 'passHash', 'salt', 'role', 'balance', 'lifetime', 'referrer', 'status', 'joined', 'lastLogin', 'lastFaucet', 'note', 'refCode', 'hideLevel'],
   Sessions: ['id', 'userId', 'expires', 'scope'],
   Transactions: ['id', 'userId', 'username', 'type', 'description', 'amount', 'status', 'date', 'ref'],
   Withdrawals: ['id', 'userId', 'username', 'reward', 'rewardName', 'coins', 'usd', 'fee', 'address', 'status', 'requested', 'processed', 'note'],
@@ -143,7 +143,8 @@ function CB_Core(store, env) {
       id: str(u.id), username: str(u.username), email: str(u.email), role: str(u.role), status: str(u.status),
       balance: r2(u.balance), lifetime: r2(lt), level: lvl, levelPct: lvl >= 100 ? 100 : Math.floor((lt % per) / per * 100), nextLevelAt: lvl * per,
       referrer: str(u.referrer), joined: num(u.joined), lastLogin: num(u.lastLogin),
-      faucetReadyAt: num(u.lastFaucet) ? num(u.lastFaucet) + num(S('faucetMinutes')) * MIN : 0, faucetAmount: faucetAmount(u)
+      faucetReadyAt: num(u.lastFaucet) ? num(u.lastFaucet) + num(S('faucetMinutes')) * MIN : 0, faucetAmount: faucetAmount(u),
+      refCode: str(u.refCode) || str(u.username), hideLevel: str(u.hideLevel) === 'true'
     };
     if (admin) o.note = str(u.note);
     return o;
@@ -162,6 +163,12 @@ function CB_Core(store, env) {
       var rf = findUser(u.referrer), amt = r2(amount * num(S('referralPercent')) / 100);
       if (rf && amt > 0 && str(rf.status) !== 'banned') credit(rf, 'referral', 'Referral bonus from ' + u.username, amt, u.id + '|' + (ref || ''));
     }
+  }
+  function findByRef(k) {
+    k = lc(k).trim(); if (!k) return null;
+    var a = store.all('Users');
+    for (var i = 0; i < a.length; i++) if (lc(a[i].refCode) === k) return a[i];
+    return findUser(k);
   }
   function findUser(k) {
     k = lc(k); var a = store.all('Users');
@@ -201,7 +208,7 @@ function CB_Core(store, env) {
     if (!forUser) { var u = byId('Users', w.userId); o.userStatus = u ? str(u.status) : '?'; o.userLifetime = u ? r2(u.lifetime) : 0; o.userBalance = u ? r2(u.balance) : 0; }
     return o;
   }
-  function chatView(c) { var u = findUser(c.username); return { id: str(c.id), username: str(c.username), message: str(c.message), date: num(c.date), level: u ? levelOf(u.lifetime) : 1, admin: !!u && str(u.role) === 'admin' }; }
+  function chatView(c) { var u = findUser(c.username); return { id: str(c.id), username: str(c.username), message: str(c.message), date: num(c.date), level: u && str(u.hideLevel) !== 'true' ? levelOf(u.lifetime) : 0, admin: !!u && str(u.role) === 'admin' }; }
 
   // ---- leaderboard ----
   var PERIODS = { daily: 'lbDaily', weekly: 'lbWeekly', monthly: 'lbMonthly', alltime: '' };
@@ -253,7 +260,7 @@ function CB_Core(store, env) {
     if (pw.length < 6) fail('Password must be at least 6 characters.');
     if (findUser(username)) fail('That username is taken.');
     if (findUser(email)) fail('That email is already registered.');
-    var ref = p.ref ? findUser(p.ref) : null, salt = env.rand(16);
+    var ref = p.ref ? findByRef(p.ref) : null, salt = env.rand(16);
     var u = { id: newId('U'), username: username, email: email, passHash: hashPw(salt, pw), salt: salt, role: 'member', balance: 0, lifetime: 0,
       referrer: ref ? str(ref.username) : '', status: 'active', joined: now(), lastLogin: now(), lastFaucet: '', note: '' };
     store.insert('Users', u);
@@ -397,6 +404,19 @@ function CB_Core(store, env) {
     var list = store.all('Users').filter(function (x) { return lc(x.referrer) === lc(u.username); })
       .map(function (x) { return { username: str(x.username), joined: num(x.joined), level: levelOf(x.lifetime), earned: earned[str(x.id)] || 0 }; });
     return { list: list, total: r2(list.reduce(function (a, x) { return a + x.earned; }, 0)), percent: num(S('referralPercent')), siteUrl: S('siteUrl') };
+  };
+  A.updateProfile = function (p) {
+    var u = auth(p), patch = {};
+    if (p.refCode != null) {
+      var code = str(p.refCode).trim();
+      if (!/^[A-Za-z0-9_]{3,20}$/.test(code)) fail('Referral code: 3–20 letters, numbers or underscores.');
+      var other = findByRef(code);
+      if (other && str(other.id) !== str(u.id)) fail('That referral code is taken.');
+      patch.refCode = code;
+    }
+    if (p.hideLevel != null) patch.hideLevel = (p.hideLevel === true || str(p.hideLevel) === 'true') ? 'true' : 'false';
+    store.update('Users', u.id, patch); for (var k in patch) u[k] = patch[k];
+    return { user: pub(u) };
   };
   A.updateAccount = function (p) {
     var u = auth(p);

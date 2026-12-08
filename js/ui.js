@@ -26,7 +26,7 @@
       (rows.length ? rows.join('') : '<tr><td class="empty" colspan="' + cols.length + '">' + (empty || 'Nothing here yet.') + '</td></tr>') + '</tbody></table></div>';
   };
   U.box = function (head, body, cls) { return '<div class="box"><div class="bh ' + (cls || '') + '">' + head + '</div>' + body + '</div>'; };
-  U.lvl = function (n, admin) { return admin ? '<span class="role">Staff</span>' : '<span class="lv">Lv ' + n + '</span>'; };
+  U.lvl = function (n, admin) { return admin ? '<span class="role">Owner</span>' : '<span class="lv">' + n + '</span>'; };
   var COLORS = ['#4fa51a', '#1667b8', '#7b3fb8', '#e0700b', '#c0261b', '#0f9d8a', '#b8337a', '#5b7fa8'];
   U.av = function (name, level, cls) {
     name = String(name || '?'); var h = 0; for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 997;
@@ -78,7 +78,8 @@
       '<span class="it only-guest">User: <a class="btn-user" href="#" data-auth="join">Guest / Login / Register</a></span>' +
       '<span class="it only-user umenu"><a href="' + L('account') + '" id="tav" title="My account"></a><span class="ib" id="bell" title="Notifications">' + I.bell + '<b class="hidden" id="bellc"></b></span>' +
       (U.me && U.me.role === 'admin' ? '<a class="ib" href="admin.html" title="Admin panel">' + I.shield + '</a>' : '') + '<span class="ib" id="logout" title="Logout">' + I.out + '</span></span></div></div>' +
-      '<nav class="nav">' + NAV.map(function (n) { return '<a href="' + L(n[0]) + '" data-nav="' + n[0] + '">' + n[2] + n[1] + '</a>'; }).join('') + '</nav>';
+      '<nav class="nav">' + NAV.map(function (n) { return '<a href="' + L(n[0]) + '" data-nav="' + n[0] + '">' + n[2] + n[1] + '</a>'; }).join('') + '</nav>' +
+      '<div class="strip" id="strip"><div><span class="muted" style="padding:6px">Loading live earnings...</span></div></div>';
     var m = U.$('#mnav'); if (m) m.innerHTML = MNAV.map(function (n) { return '<a href="' + L(n[0]) + '" data-nav="' + n[0] + '">' + n[2] + n[1] + '</a>'; }).join('');
     var ls = U.$('#lside'); if (ls) ls.innerHTML = SIDE.map(function (n) { return '<a href="' + L(n[0]) + '" data-nav="' + n[0] + '">' + n[2] + n[1] + '</a>'; }).join('');
     U.$('#ftr').innerHTML = '<div class="foot"><a href="' + L('help/terms') + '">Terms</a> · <a href="' + L('help/privacy') + '">Privacy</a> · <a href="' + L('help/support') + '">Support</a> · <a href="' + L('proof') + '">Proof of Payments</a><br>&copy; ' + new Date().getFullYear() + ' ' + U.esc(name) + '. All rights reserved.' +
@@ -120,6 +121,9 @@
     CB.api('publicStats').then(function (st) {
       U.cpd = st.coinsPerDollar; U.stats = st;
       var on = U.$('#hon'); if (on) on.textContent = U.c(st.online);
+      var sp = U.$('#strip');
+      if (sp) { var chips = st.feed.map(function (f) { return '<div class="chip">' + U.av(f.username) + '<span><small>' + U.esc(f.what) + '</small><b>' + U.esc(f.username) + '</b></span><em>' + U.c(f.coins) + '</em></div>'; }).join('');
+        sp.innerHTML = '<div>' + (chips ? chips + chips : '<span class="muted" style="padding:6px">No earnings yet today — be the first!</span>') + '</div>'; }
       var pi = U.$('#payicons'); if (pi) pi.innerHTML = st.rewards.slice(0, 10).map(function (r) { return '<img src="' + U.payIcon(r.name) + '" alt="' + U.esc(r.name) + '" title="' + U.esc(r.name) + '">'; }).join('');
       var pr = U.$('#payrows'); if (pr) pr.innerHTML = st.withdrawals.slice(0, 5).map(function (w) { return '<div><span><b>' + U.esc(w.username) + '</b> · ' + U.esc(w.rewardName.replace(/ \(.*\)| Gift Card| Cash/g, '')) + '</span><em>$' + w.usd.toFixed(2) + '</em></div>'; }).join('');
       var tk = U.$('#ticker');
@@ -135,25 +139,40 @@
   }
 
   // ---------- community chat ----------
-  var chatIds = '';
+  var chatIds = '', chatTab = 'chat';
+  var RULES = ['Be respectful — no harassment, hate or threats.', 'No begging for coins or referrals.', 'No spam, flooding or advertising other sites.', 'No sharing personal info (yours or anyone else\'s).', 'English only in the main chat.', 'Staff decisions are final. Breaking rules = mute or ban.'];
   function chat() {
     var c = U.$('#chatbox'); if (!c) return;
-    c.innerHTML = '<div class="ch">Community Shoutbox / Live Chat</div><div class="chat" id="chat"><span class="muted">Loading...</span></div>' +
-      (U.me ? '<form class="chatf" id="chatf"><input type="text" maxlength="200" placeholder="Type a message..." aria-label="Chat message"><button class="btn btn-k" type="submit">Send</button></form>'
-        : '<div class="chatf"><a class="btn btn-g btn-blk" href="#" data-auth="login">Login to chat</a></div>');
+    c.innerHTML = '<div class="ctabs"><button type="button" data-ct="chat" class="on">' + I.chat + 'Chat</button><button type="button" data-ct="rules">Rules</button><button type="button" data-ct="support">' + I.help + 'Support</button></div>' +
+      '<div class="chat" id="chat"><span class="muted">Loading...</span></div>' +
+      (U.me ? '<form class="chatf" id="chatf"><input type="text" maxlength="200" placeholder="Type message here..." aria-label="Chat message"><button class="btn btn-k" type="submit">Send</button></form>'
+        : '<div class="chatf" id="chatf"><a class="btn btn-g btn-blk" href="#" data-auth="login">Login to chat</a></div>');
+    U.$$('[data-ct]', c).forEach(function (b) { b.onclick = function () { chatTab = b.getAttribute('data-ct'); U.$$('[data-ct]', c).forEach(function (x) { x.classList.toggle('on', x === b); }); drawTab(); }; });
     var la = U.$('[data-auth]', c); if (la) la.onclick = function (e) { e.preventDefault(); U.authModal('login'); };
-    var f = U.$('#chatf'); if (f) f.onsubmit = function (e) {
+    var f = U.$('form#chatf'); if (f) f.onsubmit = function (e) {
       e.preventDefault(); var i = U.$('input', f); if (!i.value.trim()) return;
       CB.api('chatSend', { message: i.value }).then(function (l) { i.value = ''; drawChat(l, true); }).catch(U.err);
     };
-    loadChat(true); setInterval(function () { if (!document.hidden) loadChat(); }, 15000);
+    drawTab(); setInterval(function () { if (!document.hidden && chatTab === 'chat') loadChat(); }, 15000);
   }
-  function loadChat(force) { CB.api('chatList').then(function (l) { drawChat(l, force); }).catch(function () {}); }
+  function drawTab() {
+    var box = U.$('#chat'); U.$('#chatf').classList.toggle('hidden', chatTab !== 'chat');
+    if (chatTab === 'chat') { chatIds = ''; box.innerHTML = '<span class="muted">Loading...</span>'; loadChat(true); return; }
+    if (chatTab === 'rules') { box.innerHTML = '<div class="cm"><div class="bub" style="width:100%"><b>Chat Rules</b><ol style="margin:4px 0 0;padding-left:18px">' + RULES.map(function (r) { return '<li>' + r + '</li>'; }).join('') + '</ol></div></div>'; return; }
+    box.innerHTML = '<form class="f" id="csf"><b style="color:var(--head)">Contact Support</b><input type="text" name="name" placeholder="Your name" required value="' + U.esc(U.me ? U.me.username : '') + '"><input type="email" name="email" placeholder="Email" required value="' + U.esc(U.me ? U.me.email : '') + '">' +
+      '<select name="subject"><option>Missing coins</option><option>Withdrawal question</option><option>Account / login</option><option>Report a user</option><option>Other</option></select><textarea name="message" rows="4" placeholder="How can we help?" required></textarea>' +
+      '<button class="btn btn-g" type="submit">Send</button><p class="msg hidden"></p><span class="muted">Missing offer coins? Contact the offerwall\'s support from inside the wall first.</span></form>';
+    U.$('#csf').onsubmit = function (e) {
+      e.preventDefault(); var f = this, b = U.$('button', f), m = U.$('.msg', f); U.busy(b, true);
+      CB.api('contact', U.fd(f)).then(function () { U.busy(b, false); f.message.value = ''; U.say(m, 'Sent! We reply by email within 24h.', 'ok'); }).catch(function (x) { U.busy(b, false); U.say(m, x.message); });
+    };
+  }
+  function loadChat(force) { CB.api('chatList').then(function (l) { if (chatTab === 'chat') drawChat(l, force); }).catch(function () {}); }
   function drawChat(l, force) {
     var ids = l.map(function (m) { return m.id; }).join(); if (ids === chatIds && !force) return; chatIds = ids;
     var box = U.$('#chat'); if (!box) return; var atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
     box.innerHTML = l.map(function (m) {
-      return '<div class="cm">' + U.av(m.username) + '<div class="bub"><b>' + U.esc(m.username) + (m.admin ? ' <span class="role">Staff</span>' : ' ' + U.lvl(m.level)) + '</b>' + U.esc(m.message) + '</div></div>';
+      return '<div class="cm">' + U.av(m.username) + '<div class="bub"><b>' + (m.level && !m.admin ? U.lvl(m.level) + ' ' : '') + U.esc(m.username) + (m.admin ? ' <span class="role">Owner</span>' : '') + '</b>' + U.esc(m.message) + '</div></div>';
     }).join('') || '<span class="muted">No messages yet. Say hi!</span>';
     if (atBottom || force) box.scrollTop = box.scrollHeight;
   }
