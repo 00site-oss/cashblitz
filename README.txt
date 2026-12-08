@@ -4,27 +4,30 @@
  crypto + gift card rewards, and a one-page admin panel.
 =====================================================================
 
-FILES (that's all of it)
-------------------------
- index.html        Landing page: pitch, sign up / login, live earnings, payouts
- app.html          Member area (one page, tabs):
-                     #earn  #wall/ID  #faucet  #rewards  #leaderboard
-                     #referrals  #history  #account   + sidebar: profile,
-                     level bar, promo code box, live chat
- admin.html        Admin panel (one page, left menu):
-                     Overview, Users (click a user for full detail + actions),
-                     Withdrawals, Offerwalls, Postback Log, Promo Codes,
-                     Rewards & Stock, Leaderboard, Chat, Tickets, Settings, Admin Logs
- help.html         FAQ, Terms (template), Privacy, Contact form
- demo-wall.html    Pretend offerwall for testing postbacks (demo only)
- css/style.css     All styling (mobile layout under 720px)
- js/config.js      <-- the only file you need to edit (API_URL, SITE_NAME)
- js/core.js        All site logic (the same code runs inside Code.gs)
- js/api.js         Talks to Google Sheets, or runs demo mode in the browser
- js/ui.js          Shared header/nav/footer + helpers
- js/site.js        Member pages      js/admin.js   Admin panel
- apps-script/Code.gs   Google Apps Script backend (creates all sheets)
- api/postback.js   Postback relay for Vercel     postback.php  Same for PHP hosts
+FILES
+-----
+ index.html        The whole member site (GrindBux-style layout, one page):
+                     #home  #earn  #wall/ID  #shop  #leaders  #profile  #help
+                   + top icon bar, live earnings strip, notifications bell,
+                     right column with Chat / Rules / Support
+ admin.html        Admin panel (Overview, Users, Withdrawals, Offerwalls,
+                     Postback Log, Promo Codes, Rewards & Stock, Leaderboard,
+                     Chat, Tickets, Settings, Admin Logs)
+ app.html, help.html   Old links — they forward to index.html
+ demo-wall.html    Pretend offerwall for testing (demo only)
+ css/style.css     All styling (phones: chat opens from the Chat icon)
+ js/config.js      API_URL + SITE_NAME
+ js/core.js        All site logic (same code runs inside Code.gs)
+ js/api.js  js/ui.js  js/site.js  js/admin.js
+ apps-script/Code.gs   Google Apps Script backend
+ api/postback.js / postback.php   Postback relays
+
+ UPDATING AN EXISTING SITE: paste the new Code.gs, run "setupSheets" once
+ (adds new columns, keeps your data), then Deploy > Manage deployments >
+ Edit > New version. Upload the site files.
+ Shop fees are now ADDED ON TOP: a $5 card with a 500-coin fee costs 5,500.
+ Offerwalls and rewards can have a logo image URL (Admin) — only use logos
+ you're allowed to use; without one the name is shown in big letters.
 
 
 1) TRY IT NOW (demo mode)

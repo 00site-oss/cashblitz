@@ -15,7 +15,7 @@
   function menu() {
     return api('adminStats').then(function (s) {
       $('#amenu').innerHTML = MENU.map(function (m) { var n = m[2] ? s[m[2]] : 0; return '<a href="#' + m[0] + '" data-m="' + m[0] + '"' + (m[0] === cur ? ' class="on"' : '') + '>' + m[1] + (n ? '<i>' + n + '</i>' : '') + '</a>'; }).join('') +
-        '<a href="app.html">&laquo; Member area</a>';
+        '<a href="index.html#earn">&laquo; Member site</a>';
       return s;
     });
   }
@@ -105,7 +105,7 @@
             '<td><span class="mono">' + esc(w.address || '—') + '</span>' + (w.note ? '<div class="muted">' + esc(w.note) + '</div>' : '') + '</td><td>' + U.bd(w.userStatus) + ' <span class="muted">life ' + U.c(w.userLifetime) + '</span></td><td>' + U.bd(w.status) + '</td>' +
             '<td style="white-space:nowrap">' + (w.status === 'Pending' ? '<button class="btn btn-g btn-xs" data-pay="' + w.id + '">Pay</button> <button class="btn btn-r btn-xs" data-deny="' + w.id + '">Deny</button>' : '<button class="btn btn-w btn-xs" data-reopen="' + w.id + '">Reopen</button>') + '</td></tr>';
         }), 'Nothing here.')) +
-        '<p class="muted">Pay = you have sent it (crypto/PayPal by hand). For gift cards, a matching code from Rewards &amp; Stock is attached automatically. Deny = coins go back to the member. The member gets an email either way.</p>';
+        '<p class="muted">Coins shown = total charged (value + fee). Pay = you have sent it (crypto/PayPal by hand). For gift cards, a matching code from Rewards &amp; Stock is attached automatically. Deny = coins go back to the member. The member gets an email either way.</p>';
       $$('[data-s]').forEach(function (b) { b.onclick = function () { location.hash = 'withdrawals/' + b.getAttribute('data-s'); }; });
       bindUsers();
       function set(id, status, ask) {
@@ -143,6 +143,7 @@
           (preset && preset.help ? '<p class="msg info">' + esc(preset.help) + '</p>' : '') +
           '<div class="g3">' + inp('id', 'Wall ID (lowercase)', isNew ? '' : ' readonly') + inp('name', 'Display name') + '<label>Category<select name="category">' + opts(WCATS, w.category) + '</select></label></div>' +
           '<div class="g3">' + inp('description', 'Short description') + inp('badge', 'Ribbon (HOT, +20%…)') + '<div class="g2">' + inp('color', 'Color') + inp('sort', 'Order') + '</div></div>' +
+          inp('logo', 'Logo image URL (optional — only use logos you have the right to use; blank = name in big letters)') +
           inp('wallUrl', 'Offerwall link — put {user_id} where the member ID goes', ' placeholder="https://network.com/wall?app=123&uid={user_id}"') +
           '<div class="inl"><label class="ck"><input type="checkbox" name="active"' + (w.active === 'true' ? ' checked' : '') + '> Active</label><label class="ck"><input type="checkbox" name="embed"' + (w.embed !== 'false' ? ' checked' : '') + '> Show inside site (iframe)</label>' + (isNew ? '' : '<label class="ck"><input type="checkbox" name="newKey"> Make new postback key</label>') + '</div>' +
           '<div class="cat">Postback</div>' + inp('postbackParams', 'Postback parameters (our_name={THEIR_MACRO}&…)') +
@@ -215,10 +216,11 @@
           '<div class="bb" style="padding-top:0">In stock: ' + (Object.keys(stock).map(function (k) { var p = k.split(':'); return '<span class="rw">' + esc(names[p[0]] || p[0]) + ' ' + U.c(p[1]) + ' × <b>' + stock[k] + '</b></span>'; }).join('') || '<span class="muted">nothing</span>') + '</div>' +
           T(['Added', 'Reward', 'Coins', 'Code', 'Status', 'Given to', ''], r.cards.slice(0, 100).map(function (c) { return '<tr><td>' + U.date(c.date) + '</td><td>' + esc(names[c.reward] || c.reward) + '</td><td>' + U.c(c.coins) + '</td><td class="mono">' + esc(c.code) + '</td><td>' + U.bd(c.status) + '</td><td>' + esc(c.assignedTo || '—') + '</td><td><button class="btn btn-r btn-xs" data-cd="' + esc(c.id) + '">&times;</button></td></tr>'; }), 'No codes in stock.'), 'o');
       function edit(x, isNew) {
-        x = x || { id: '', name: '', category: 'crypto', minCoins: 500, feeCoins: 0, denoms: [], field: '', color: '#555555', active: true, sort: r.rewards.length + 1 };
+        x = x || { id: '', name: '', category: 'crypto', minCoins: 500, feeCoins: 0, denoms: [], field: '', color: '#555555', active: true, sort: r.rewards.length + 1, logo: '' };
         $('#red').innerHTML = '<form class="f bb" id="rf" style="background:#fffbe0;border-top:1px solid #d9c56a"><div class="g3"><label>ID<input type="text" name="id" value="' + esc(x.id) + '"' + (isNew ? '' : ' readonly') + '></label><label>Name<input type="text" name="name" value="' + esc(x.name) + '"></label><label>Type<select name="category">' + opts([['crypto', 'Crypto'], ['cash', 'Cash'], ['giftcard', 'Gift card']], x.category) + '</select></label>' +
-          '<label>Min coins<input type="number" name="minCoins" value="' + x.minCoins + '"></label><label>Fee (coins)<input type="number" name="feeCoins" value="' + x.feeCoins + '"></label><label>Fixed amounts (blank = any)<input type="text" name="denoms" value="' + x.denoms.join(',') + '" placeholder="5000,10000"></label>' +
+          '<label>Min coins<input type="number" name="minCoins" value="' + x.minCoins + '"></label><label>Fee (coins, added on top)<input type="number" name="feeCoins" value="' + x.feeCoins + '"></label><label>Fixed amounts (blank = any)<input type="text" name="denoms" value="' + x.denoms.join(',') + '" placeholder="5000,10000"></label>' +
           '<label>Ask member for (blank = nothing)<input type="text" name="field" value="' + esc(x.field) + '" placeholder="LTC wallet address"></label><label>Color<input type="text" name="color" value="' + esc(x.color) + '"></label><label>Order<input type="number" name="sort" value="' + x.sort + '"></label></div>' +
+          '<label>Logo image URL (optional)<input type="text" name="logo" value="' + esc(x.logo || '') + '"></label>' +
           '<label class="ck"><input type="checkbox" name="active"' + (x.active ? ' checked' : '') + '> Active</label><p class="msg hidden"></p><div><button class="btn btn-g" type="submit">Save Reward</button></div></form>';
         $('#rf').onsubmit = function (e) { e.preventDefault(); var f = this; api('adminSaveReward', { reward: U.fd(f) }).then(function () { P.rewards(); }).catch(function (x2) { U.say($('.msg', f), x2.message); }); };
       }

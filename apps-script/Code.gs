@@ -30,7 +30,7 @@ var CB_SCHEMA = {
   Sessions: ['id', 'userId', 'expires'],
   Transactions: ['id', 'userId', 'username', 'type', 'description', 'amount', 'status', 'date', 'ref'],
   Withdrawals: ['id', 'userId', 'username', 'reward', 'rewardName', 'coins', 'usd', 'fee', 'address', 'status', 'requested', 'processed', 'note'],
-  Rewards: ['id', 'name', 'category', 'minCoins', 'feeCoins', 'denoms', 'field', 'color', 'active', 'sort'],
+  Rewards: ['id', 'name', 'category', 'minCoins', 'feeCoins', 'denoms', 'field', 'color', 'active', 'sort', 'logo'],
   GiftCards: ['id', 'reward', 'coins', 'code', 'status', 'assignedTo', 'date'],
   PromoCodes: ['id', 'coins', 'maxUses', 'uses', 'expires', 'active', 'note'],
   Chat: ['id', 'username', 'message', 'date'],
@@ -38,7 +38,7 @@ var CB_SCHEMA = {
   Settings: ['id', 'value', 'description'],
   AdminLogs: ['id', 'date', 'admin', 'action', 'details'],
   Postbacks: ['id', 'date', 'wall', 'txid', 'username', 'amount', 'revenue', 'status', 'result', 'params'],
-  Offerwalls: ['id', 'name', 'category', 'description', 'badge', 'color', 'wallUrl', 'embed', 'active', 'postbackKey', 'postbackParams', 'paramUser', 'paramTx', 'paramAmount', 'amountMultiplier', 'paramPayout', 'paramStatus', 'reversalValues', 'pendingValues', 'paramOffer', 'hashParam', 'hashAlgo', 'hashTemplate', 'secret', 'successResponse', 'sort']
+  Offerwalls: ['id', 'name', 'category', 'description', 'badge', 'color', 'wallUrl', 'embed', 'active', 'postbackKey', 'postbackParams', 'paramUser', 'paramTx', 'paramAmount', 'amountMultiplier', 'paramPayout', 'paramStatus', 'reversalValues', 'pendingValues', 'paramOffer', 'hashParam', 'hashAlgo', 'hashTemplate', 'secret', 'successResponse', 'sort', 'logo']
 };
 
 var CB_DEFAULT_SETTINGS = [
@@ -85,6 +85,14 @@ var CB_WALL_PRESETS = {
     paramUser: 'user', paramTx: 'tx', paramAmount: 'amt', amountMultiplier: '1', paramPayout: 'rev', paramStatus: 'state',
     reversalValues: 'rejected', pendingValues: 'pending', paramOffer: 'offer', hashParam: '', hashAlgo: 'none', hashTemplate: '', successResponse: 'OK',
     help: 'AdGate: {user_id} in s1. {points} = coins. No hash: the key in the URL protects it; whitelist AdGate IPs in the relay. rejected reverses, pending is logged only.'
+  },
+  notik: {
+    name: 'Notik', category: 'offers', badge: 'NEW', color: '#0f9d8a', embed: 'true', sort: '4',
+    description: 'Games, apps, surveys and offers.',
+    postbackParams: 'user={user_id}&tx={txn_id}&amt={amount}&rev={payout}&offer={offer_name}',
+    paramUser: 'user', paramTx: 'tx', paramAmount: 'amt', amountMultiplier: '1', paramPayout: 'rev', paramStatus: '',
+    reversalValues: '', pendingValues: '', paramOffer: 'offer', hashParam: '', hashAlgo: 'none', hashTemplate: '', successResponse: '1',
+    help: 'Notik: wall link with {user_id} as the user ID; set your app currency so {amount} = COINS. Hash check is off (the secret key in the URL protects the postback). Negative {amount} = chargeback.'
   },
   custom: {
     name: '', category: 'offers', badge: '', color: '#1667b8', embed: 'true', sort: '9', description: '',
@@ -178,7 +186,7 @@ function CB_Core(store, env) {
   // ---- views ----
   function rewardView(r) {
     return { id: str(r.id), name: str(r.name), category: str(r.category), minCoins: num(r.minCoins), feeCoins: num(r.feeCoins),
-      denoms: str(r.denoms).split(',').map(num).filter(Boolean), field: str(r.field), color: str(r.color) || '#555', active: str(r.active) === 'true', sort: num(r.sort) };
+      denoms: str(r.denoms).split(',').map(num).filter(Boolean), field: str(r.field), color: str(r.color) || '#555', active: str(r.active) === 'true', sort: num(r.sort), logo: str(r.logo) };
   }
   function rewardsSorted() { return store.all('Rewards').map(rewardView).sort(function (a, b) { return a.sort - b.sort; }); }
   function wdView(w, forUser) {
@@ -190,14 +198,15 @@ function CB_Core(store, env) {
   function chatView(c) { var u = findUser(c.username); return { id: str(c.id), username: str(c.username), message: str(c.message), date: num(c.date), level: u ? levelOf(u.lifetime) : 1, admin: !!u && str(u.role) === 'admin' }; }
 
   // ---- leaderboard ----
-  var PERIODS = { daily: 'lbDaily', weekly: 'lbWeekly', monthly: 'lbMonthly' };
+  var PERIODS = { daily: 'lbDaily', weekly: 'lbWeekly', monthly: 'lbMonthly', alltime: '' };
   function lbWindow(period, back) {
     var t = now();
+    if (period === 'alltime') return [0, 8.64e15];
     if (period === 'weekly') { var di = Math.floor(t / DAY), s = (di - (di + 3) % 7) * DAY - back * 7 * DAY; return [s, s + 7 * DAY]; }
     if (period === 'monthly') { var d = new Date(t), y = d.getUTCFullYear(), m = d.getUTCMonth() - back; return [Date.UTC(y, m, 1), Date.UTC(y, m + 1, 1)]; }
     var s0 = dayStart(t) - back * DAY; return [s0, s0 + DAY];
   }
-  function prizes(period) { return str(S(PERIODS[period])).split(',').map(num).filter(function (x) { return x > 0; }); }
+  function prizes(period) { if (!PERIODS[period]) return []; return str(S(PERIODS[period])).split(',').map(num).filter(function (x) { return x > 0; }); }
   function standings(period, back, limit) {
     var w = lbWindow(period, back), sum = {}, names = {};
     store.all('Transactions').forEach(function (t) {
@@ -216,15 +225,18 @@ function CB_Core(store, env) {
   // ===== public =====
   A.publicStats = function () {
     var paid = store.all('Withdrawals').filter(function (p) { return str(p.status) === 'Paid'; });
-    var feed = newest(store.all('Transactions').filter(function (t) { return ['offer', 'prize'].indexOf(str(t.type)) >= 0 && num(t.amount) > 0; })).slice(0, 14)
-      .map(function (t) { return { username: mask(t.username), what: str(t.description).split(':')[0].slice(0, 30), coins: r2(t.amount), date: num(t.date) }; });
+    var tx = store.all('Transactions'), offers = tx.filter(function (t) { return str(t.type) === 'offer' && str(t.status) === 'Credited'; });
+    var feed = newest(tx.filter(function (t) { return ['offer', 'prize'].indexOf(str(t.type)) >= 0 && num(t.amount) > 0; })).slice(0, 14)
+      .map(function (t) { return { username: str(t.username), what: str(t.description).split(':')[0].slice(0, 30), coins: r2(t.amount), date: num(t.date) }; });
+    var users = store.all('Users'), t0 = now();
     return {
-      members: store.all('Users').length,
+      members: users.length, online: Math.max(1, users.filter(function (u) { return t0 - num(u.lastLogin) < 15 * MIN; }).length),
+      completedOffers: offers.length, earnedUsd: usd(offers.reduce(function (a, t) { return a + num(t.amount); }, 0)),
       paidUsd: r2(paid.reduce(function (a, p) { return a + num(p.usd); }, 0)),
       coinsPerDollar: cpd(), signupBonus: num(S('signupBonus')), referralPercent: num(S('referralPercent')), siteName: S('siteName'),
       feed: feed,
       withdrawals: newest(paid, 'processed').slice(0, 8).map(function (p) { return { username: mask(p.username), rewardName: str(p.rewardName), usd: r2(p.usd), date: num(p.processed) }; }),
-      rewards: rewardsSorted().filter(function (r) { return r.active; }).map(function (r) { return { name: r.name, category: r.category, color: r.color, min: r.denoms[0] || r.minCoins }; })
+      rewards: rewardsSorted().filter(function (r) { return r.active; }).map(function (r) { return { name: r.name, category: r.category, color: r.color, logo: r.logo, min: r.denoms[0] || r.minCoins }; })
     };
   };
   A.register = function (p) {
@@ -256,7 +268,7 @@ function CB_Core(store, env) {
   };
   A.chatList = function () { return newest(store.all('Chat')).slice(0, 40).reverse().map(chatView); };
   A.leaderboard = function (p) {
-    var period = PERIODS[str(p.period)] ? str(p.period) : 'daily', u = null;
+    var period = PERIODS.hasOwnProperty(str(p.period)) ? str(p.period) : 'daily', u = null;
     try { u = p.token ? auth(p) : null; } catch (e) {}
     var all = standings(period, 0), mine = null;
     if (u) all.rows.forEach(function (r) { if (r.userId === str(u.id)) mine = { rank: r.rank, coins: r.coins }; });
@@ -293,7 +305,7 @@ function CB_Core(store, env) {
     return newest(store.all('Transactions').filter(function (t) { return str(t.userId) === str(u.id); })).slice(0, 150)
       .map(function (t) { return { type: str(t.type), description: str(t.description), amount: r2(t.amount), status: str(t.status), date: num(t.date) }; });
   };
-  A.rewards = function (p) { auth(p); return rewardsSorted().filter(function (r) { return r.active; }); };
+  A.rewards = function (p) { auth(p); return rewardsSorted(); };
   A.myWithdrawals = function (p) { var u = auth(p); return newest(store.all('Withdrawals').filter(function (x) { return str(x.userId) === str(u.id); }), 'requested').map(function (w) { return wdView(w, true); }); };
   A.withdraw = function (p) {
     var u = auth(p), rw = byId('Rewards', p.reward);
@@ -301,18 +313,42 @@ function CB_Core(store, env) {
     var r = rewardView(rw), coins = r2(p.coins), address = str(p.address).trim();
     if (r.denoms.length && r.denoms.indexOf(coins) < 0) fail('Pick one of the listed amounts.');
     if (coins < r.minCoins) fail('The minimum for ' + r.name + ' is ' + r.minCoins + ' coins.');
-    if (coins <= r.feeCoins) fail('Amount must be more than the fee.');
-    if (coins > r2(u.balance)) fail('You don\'t have enough coins.');
+    var value = coins; coins = r2(value + r.feeCoins);
+    if (coins > r2(u.balance)) fail('You need ' + coins + ' coins (including the ' + r.feeCoins + ' coin fee).');
     if (r.field && address.length < 4) fail('Please enter your ' + r.field + '.');
-    var w = { id: newId('W'), userId: u.id, username: u.username, reward: r.id, rewardName: r.name, coins: coins, usd: usd(coins - r.feeCoins), fee: r.feeCoins,
+    var w = { id: newId('W'), userId: u.id, username: u.username, reward: r.id, rewardName: r.name, coins: coins, usd: usd(value), fee: r.feeCoins,
       address: address.slice(0, 300), status: 'Pending', requested: now(), processed: '', note: '' };
     var card = null;
-    if (S('autoGiftCards') === 'true' && str(u.status) === 'active') card = store.all('GiftCards').filter(function (g) { return str(g.status) === 'Available' && str(g.reward) === r.id && r2(g.coins) === coins; })[0];
+    if (S('autoGiftCards') === 'true' && str(u.status) === 'active') card = store.all('GiftCards').filter(function (g) { return str(g.status) === 'Available' && str(g.reward) === r.id && r2(g.coins) === value; })[0];
     if (card) { w.status = 'Paid'; w.processed = now(); w.note = 'Your code: ' + str(card.code); store.update('GiftCards', card.id, { status: 'Assigned', assignedTo: u.username, date: now() }); }
     store.insert('Withdrawals', w);
     store.insert('Transactions', { id: newId('T'), userId: u.id, username: u.username, type: 'withdraw', description: 'Withdraw — ' + r.name, amount: -coins, status: w.status, date: now(), ref: w.id });
     var nb = r2(num(u.balance) - coins); store.update('Users', u.id, { balance: nb }); u.balance = nb;
     return { withdrawal: wdView(w, true), user: pub(u), instant: !!card };
+  };
+  A.myOffers = function (p) {
+    var u = auth(p), mine = function (t) { return str(t.userId) === str(u.id); };
+    var tx = newest(store.all('Transactions').filter(mine));
+    function v(t) { return { description: str(t.description), amount: r2(t.amount), status: str(t.status), date: num(t.date) }; }
+    var held = newest(store.all('Postbacks').filter(function (b) { return lc(b.username) === lc(u.username) && str(b.status) === 'pending' && str(b.result).indexOf('OK') === 0; }))
+      .map(function (b) { var w = byId('Offerwalls', b.wall); return { description: (w ? str(w.name) : str(b.wall)) + ' — offer on hold', amount: r2(b.amount), status: 'Pending', date: num(b.date) }; });
+    return {
+      completed: tx.filter(function (t) { return ['offer', 'faucet', 'promo', 'referral', 'prize', 'bonus'].indexOf(str(t.type)) >= 0; }).slice(0, 100).map(v),
+      held: held.slice(0, 100),
+      chargebacks: tx.filter(function (t) { return str(t.type) === 'chargeback'; }).slice(0, 100).map(v),
+      referralEarned: r2(tx.filter(function (t) { return str(t.type) === 'referral'; }).reduce(function (a, t) { return a + num(t.amount); }, 0)),
+      referred: store.all('Users').filter(function (x) { return lc(x.referrer) === lc(u.username); }).length
+    };
+  };
+  A.notifications = function (p) {
+    var u = auth(p), out = [], NT = { offer: 'Offer Credited', faucet: 'Faucet Claimed', promo: 'Promo Code', referral: 'Referral Bonus', prize: 'Leaderboard Prize', bonus: 'Bonus', adjust: 'Balance Adjusted', chargeback: 'Chargeback' };
+    store.all('Transactions').forEach(function (t) {
+      if (str(t.userId) === str(u.id) && NT[str(t.type)]) out.push({ title: NT[str(t.type)], text: str(t.description) + ' (' + (num(t.amount) > 0 ? '+' : '') + r2(t.amount) + ' coins)', date: num(t.date) });
+    });
+    store.all('Withdrawals').forEach(function (w) {
+      if (str(w.userId) === str(u.id) && num(w.processed)) out.push({ title: 'Withdraw ' + (str(w.status) === 'Paid' ? 'Approved' : str(w.status)), text: 'Your ' + str(w.rewardName) + ' withdrawal for ' + r2(w.coins) + ' coins was ' + lc(w.status) + '.', date: num(w.processed) });
+    });
+    return out.sort(function (x, y) { return y.date - x.date; }).slice(0, 20);
   };
   A.chatSend = function (p) {
     var u = auth(p), m = str(p.message).replace(/\s+/g, ' ').trim();
@@ -440,7 +476,7 @@ function CB_Core(store, env) {
       if (old === 'Denied' && u) { if (r2(u.balance) < coins) fail('Member no longer has enough coins to reopen this.'); store.update('Users', u.id, { balance: r2(num(u.balance) - coins) }); }
       if (st === 'Denied' && u) store.update('Users', u.id, { balance: r2(num(u.balance) + coins) });
       if (st === 'Paid' && !str(p.note)) {
-        var card = store.all('GiftCards').filter(function (g) { return str(g.status) === 'Available' && str(g.reward) === str(w.reward) && r2(g.coins) === coins; })[0];
+        var card = store.all('GiftCards').filter(function (g) { return str(g.status) === 'Available' && str(g.reward) === str(w.reward) && r2(g.coins) === r2(coins - num(w.fee)); })[0];
         if (card) { store.update('GiftCards', card.id, { status: 'Assigned', assignedTo: str(w.username), date: now() }); patch.note = 'Your code: ' + str(card.code); }
       }
       store.all('Transactions').forEach(function (t) { if (str(t.type) === 'withdraw' && str(t.ref) === str(w.id)) store.update('Transactions', t.id, { status: st === 'Denied' ? 'Refunded' : st }); });
@@ -465,7 +501,7 @@ function CB_Core(store, env) {
     if (!/^[a-z0-9_-]{2,24}$/.test(id)) fail('Reward ID: 2–24 lowercase letters/numbers (e.g. ltc).');
     var row = { name: str(r.name).trim(), category: ['crypto', 'giftcard', 'cash'].indexOf(str(r.category)) >= 0 ? str(r.category) : 'giftcard',
       minCoins: str(r2(r.minCoins)), feeCoins: str(r2(r.feeCoins)), denoms: str(r.denoms).replace(/[^0-9,]/g, ''), field: str(r.field).trim(), color: str(r.color).trim() || '#555',
-      active: r.active === true || str(r.active) === 'true' ? 'true' : 'false', sort: str(num(r.sort)) };
+      active: r.active === true || str(r.active) === 'true' ? 'true' : 'false', sort: str(num(r.sort)), logo: str(r.logo).trim() };
     if (!row.name) fail('Give the reward a name.');
     if (byId('Rewards', id)) store.update('Rewards', id, row); else { row.id = id; store.insert('Rewards', row); }
     log(a.username, 'Reward saved', row.name);
@@ -503,7 +539,7 @@ function CB_Core(store, env) {
   A.adminLeaderboard = function (p) {
     auth(p, true);
     var out = {};
-    Object.keys(PERIODS).forEach(function (k) {
+    ['daily', 'weekly', 'monthly'].forEach(function (k) {
       var prev = standings(k, 1, 10), cur = standings(k, 0, 10);
       var paid = store.all('Transactions').some(function (t) { return str(t.type) === 'prize' && str(t.ref) === 'lb:' + k + ':' + prev.start; });
       out[k] = { prizes: cur.prizes, current: cur, previous: prev, previousPaid: paid };
@@ -546,7 +582,7 @@ function CB_Core(store, env) {
   A.adminSetTicket = function (p) { var a = auth(p, true); if (byId('Tickets', p.id)) { store.update('Tickets', p.id, { status: str(p.status) === 'Closed' ? 'Closed' : 'Open' }); log(a.username, 'Ticket ' + str(p.status), str(p.id)); } return A.adminTickets(p); };
 
   // ================= OFFERWALLS & POSTBACKS =================
-  var WALL_FIELDS = ['name', 'category', 'description', 'badge', 'color', 'wallUrl', 'embed', 'active', 'postbackParams', 'paramUser', 'paramTx', 'paramAmount', 'amountMultiplier',
+  var WALL_FIELDS = ['name', 'category', 'description', 'badge', 'color', 'logo', 'wallUrl', 'embed', 'active', 'postbackParams', 'paramUser', 'paramTx', 'paramAmount', 'amountMultiplier',
     'paramPayout', 'paramStatus', 'reversalValues', 'pendingValues', 'paramOffer', 'hashParam', 'hashAlgo', 'hashTemplate', 'secret', 'successResponse', 'sort'];
   var HASH_ALGOS = ['none', 'md5', 'sha1', 'sha256', 'sha512', 'hmac-sha1', 'hmac-sha256', 'hmac-sha512'];
   function list(s) { return str(s).split(',').map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean); }
@@ -556,9 +592,9 @@ function CB_Core(store, env) {
 
   A.offerwalls = function (p) {
     var u = auth(p);
-    return wallsSorted().filter(function (w) { return str(w.active) === 'true' && str(w.wallUrl); }).map(function (w) {
-      var url = str(w.wallUrl).replace(/\{user_id\}/g, encodeURIComponent(str(u.id))).replace(/\{username\}/g, encodeURIComponent(str(u.username)));
-      return { id: str(w.id), name: str(w.name), category: str(w.category) || 'offers', description: str(w.description), badge: str(w.badge), color: str(w.color) || '#1667b8', embed: str(w.embed) === 'true', url: url };
+    return wallsSorted().filter(function (w) { return str(w.wallUrl); }).map(function (w) {
+      var on = str(w.active) === 'true', url = str(w.wallUrl).replace(/\{user_id\}/g, encodeURIComponent(str(u.id))).replace(/\{username\}/g, encodeURIComponent(str(u.username)));
+      return { id: str(w.id), name: str(w.name), category: str(w.category) || 'offers', description: str(w.description), badge: str(w.badge), color: str(w.color) || '#1667b8', logo: str(w.logo), disabled: !on, embed: str(w.embed) === 'true', url: on ? url : '' };
     });
   };
 
@@ -842,16 +878,24 @@ SheetStore_.prototype.remove = function (t, id) {
 /* ============================================================
  *  Web app endpoints
  * ============================================================ */
+// Read-only actions run without the lock so page loads, chat and polling never block postbacks or signups.
+var READ_ONLY_ = { publicStats: 1, chatList: 1, leaderboard: 1, me: 1, offerwalls: 1, transactions: 1, rewards: 1, myWithdrawals: 1, referrals: 1,
+  myOffers: 1, notifications: 1, adminStats: 1, adminUsers: 1, adminUser: 1, adminWithdrawals: 1, adminRewards: 1, adminPromos: 1, adminLeaderboard: 1,
+  adminSettings: 1, adminLogs: 1, adminPostbacks: 1, adminWalls: 1, adminTickets: 1 };
+
 function run_(p) {
-  var lock = LockService.getScriptLock();
-  lock.waitLock(25000);
+  var action = String(p.action || ''), lock = null;
+  if (!READ_ONLY_[action]) {
+    lock = LockService.getScriptLock();
+    if (!lock.tryLock(28000)) return { ok: false, error: 'Server is busy. Please try again in a few seconds.' }; // waits up to 28s first
+  }
   try {
     var core = CB_Core(new SheetStore_(getSpreadsheet_()), ENV_);
-    return { ok: true, data: core.handle(String(p.action || ''), p) };
+    return { ok: true, data: core.handle(action, p) };
   } catch (err) {
     return { ok: false, error: err.userMsg ? err.message : 'Server error: ' + err.message };
   } finally {
-    lock.releaseLock();
+    if (lock) { SpreadsheetApp.flush(); lock.releaseLock(); }
   }
 }
 
