@@ -3,7 +3,7 @@
   var U = CB.ui, api = CB.api, $ = U.$, $$ = U.$$, esc = U.esc, T = U.table, box = U.box;
   var pane, P = {}, cur = 'overview';
   var IC = U.ic;
-  var MENU = [['overview', 'Dashboard', '', IC.chart], ['users', 'Members', '', IC.users], ['withdrawals', 'Withdrawals', 'pendingCount', IC.wallet], ['walls', 'Offerwalls', '', IC.list], ['postbacks', 'Postback Log', '', IC.link],
+  var MENU = [['overview', 'Dashboard', '', IC.chart], ['users', 'Members', '', IC.users], ['withdrawals', 'Withdrawals', 'pendingCount', IC.wallet], ['payouts', 'Crypto Payouts', '', IC.coins], ['walls', 'Offerwalls', '', IC.list], ['postbacks', 'Postback Log', '', IC.link],
     ['promos', 'Promo Codes', '', IC.tag], ['rewards', 'Rewards & Stock', '', IC.cart], ['leaderboard', 'Contests', '', IC.trophy], ['chat', 'Chat', '', IC.chat], ['tickets', 'Support Tickets', 'openTickets', IC.ticket],
     ['settings', 'Settings', '', IC.gear], ['logs', 'Admin Logs', '', IC.log]];
   var WCATS = ['tasks', 'offers', 'surveys', 'games', 'videos'];
@@ -92,7 +92,8 @@
           .map(function (k) { return '<div class="kv"><span>' + k[0] + '</span><b>' + k[1] + '</b></div>'; }).join('') + '</div>' +
         '<div>' + [['Offers', t.offer], ['Faucet', t.faucet], ['Promo', t.promo], ['Referral', t.referral], ['Chargebacks', t.chargeback], ['Withdrawn', t.withdrawn]].map(function (k) { return '<div class="kv"><span>' + k[0] + '</span><b>' + U.c(k[1]) + '</b></div>'; }).join('') +
           '<div class="kv"><span>Referrals</span><b>' + d.referrals.length + '</b></div></div>' +
-        '<form class="f" id="uf"><div class="g2"><label>Status<select name="status">' + opts(['active', 'flagged', 'muted', 'banned'], u.status) + '</select></label><label>Role<select name="role">' + opts(['member', 'admin'], u.role) + '</select></label></div>' +
+        '<form class="f" id="uf"><div class="g3"><label>Status<select name="status">' + opts(['active', 'flagged', 'muted', 'banned'], u.status) + '</select></label><label>Role<select name="role">' + opts(['member', 'admin'], u.role) + '</select></label>' +
+          '<label>Level (blank = automatic)<input type="number" name="levelOverride" min="1" max="100" value="' + (u.levelOverride || '') + '" placeholder="auto: ' + u.level + '"></label></div>' +
           '<div class="g2"><label>Adjust coins (+/−)<input type="number" name="amount" step="any" placeholder="e.g. 500 or -200"></label><label>Reason<input type="text" name="reason" placeholder="shown to member"></label></div>' +
           '<label>Private admin note<textarea name="note" rows="2">' + esc(u.note) + '</textarea></label><label class="ck"><input type="checkbox" name="resetFaucet"> Reset faucet timer</label>' +
           '<p class="msg hidden"></p><div><button class="btn btn-g" type="submit">Save</button></div></form></div></div>' +
@@ -115,14 +116,15 @@
   P.withdrawals = function (st) {
     st = st === undefined ? 'Pending' : st === 'All' ? '' : st;
     api('adminWithdrawals', { status: st }).then(function (l) {
-      pane.innerHTML = box('<span>Withdrawals</span><span class="tabs" style="margin:0">' + ['Pending', 'Paid', 'Denied', 'All'].map(function (s) { return '<button type="button" data-s="' + s + '"' + ((s === 'All' ? '' : s) === st ? ' class="on"' : '') + '>' + s + '</button>'; }).join('') + '</span>',
+      pane.innerHTML = box('<span>Withdrawals <button class="btn btn-k btn-xs" type="button" id="wsync">Sync crypto payouts</button></span><span class="tabs" style="margin:0">' + ['Pending', 'Processing', 'Paid', 'Denied', 'All'].map(function (s) { return '<button type="button" data-s="' + s + '"' + ((s === 'All' ? '' : s) === st ? ' class="on"' : '') + '>' + s + '</button>'; }).join('') + '</span>',
         T(['Requested', 'Member', 'Reward', 'Coins', 'Value', 'Send to', 'Member info', 'Status', ''], l.map(function (w) {
           return '<tr><td>' + U.dt(w.requested) + '</td><td>' + ulink(w.username, w.userId) + '</td><td>' + esc(w.rewardName) + '</td><td>' + U.c(w.coins) + '</td><td><b>$' + w.usd.toFixed(2) + '</b></td>' +
-            '<td><span class="mono">' + esc(w.address || '—') + '</span>' + (w.note ? '<div class="muted">' + esc(w.note) + '</div>' : '') + '</td><td>' + U.bd(w.userStatus) + ' <span class="muted">life ' + U.c(w.userLifetime) + '</span></td><td>' + U.bd(w.status) + '</td>' +
-            '<td style="white-space:nowrap">' + (w.status === 'Pending' ? '<button class="btn btn-g btn-xs" data-pay="' + w.id + '">Pay</button> <button class="btn btn-r btn-xs" data-deny="' + w.id + '">Deny</button>' : '<button class="btn btn-w btn-xs" data-reopen="' + w.id + '">Reopen</button>') + '</td></tr>';
+            '<td><span class="mono">' + esc(w.address || '—') + '</span><div>' + (w.txHash || w.status === 'Processing' ? U.payRef(w) : (w.note ? '<span class="muted">' + esc(w.note) + '</span>' : '')) + '</div>' + (w.payoutId ? '<div class="muted">Payout ID ' + esc(w.payoutId) + '</div>' : '') + '</td><td>' + U.bd(w.userStatus) + ' <span class="muted">life ' + U.c(w.userLifetime) + '</span></td><td>' + U.bd(w.status) + '</td>' +
+            '<td style="white-space:nowrap">' + (w.status === 'Pending' || w.status === 'Processing' ? '<button class="btn btn-g btn-xs" data-pay="' + w.id + '">Pay</button> <button class="btn btn-r btn-xs" data-deny="' + w.id + '">Deny</button>' : '<button class="btn btn-w btn-xs" data-reopen="' + w.id + '">Reopen</button>') + '</td></tr>';
         }), 'Nothing here.')) +
         '<p class="muted">Coins shown = total charged (value + fee). Pay = you have sent it (crypto/PayPal by hand). For gift cards, a matching code from Rewards &amp; Stock is attached automatically. Deny = coins go back to the member. The member gets an email either way.</p>';
       $$('[data-s]').forEach(function (b) { b.onclick = function () { location.hash = 'withdrawals/' + b.getAttribute('data-s'); }; });
+      $('#wsync').onclick = function () { var b = this; U.busy(b, true); api('adminSyncPayouts').then(function (r) { alert(r.updated + ' payout(s) updated.'); P.withdrawals(st || 'All'); }).catch(function (e) { U.busy(b, false); U.err(e); }); };
       bindUsers();
       function set(id, status, ask) {
         var note = ask ? prompt(ask, '') : '';
@@ -236,7 +238,8 @@
         $('#red').innerHTML = '<form class="f bb" id="rf" style="background:#fffbe0;border-top:1px solid #d9c56a"><div class="g3"><label>ID<input type="text" name="id" value="' + esc(x.id) + '"' + (isNew ? '' : ' readonly') + '></label><label>Name<input type="text" name="name" value="' + esc(x.name) + '"></label><label>Type<select name="category">' + opts([['crypto', 'Crypto'], ['cash', 'Cash'], ['giftcard', 'Gift card']], x.category) + '</select></label>' +
           '<label>Min coins<input type="number" name="minCoins" value="' + x.minCoins + '"></label><label>Fee (coins, added on top)<input type="number" name="feeCoins" value="' + x.feeCoins + '"></label><label>Fixed amounts (blank = any)<input type="text" name="denoms" value="' + x.denoms.join(',') + '" placeholder="5000,10000"></label>' +
           '<label>Ask member for (blank = nothing)<input type="text" name="field" value="' + esc(x.field) + '" placeholder="LTC wallet address"></label><label>Color<input type="text" name="color" value="' + esc(x.color) + '"></label><label>Order<input type="number" name="sort" value="' + x.sort + '"></label></div>' +
-          '<label>Logo image URL (optional)<input type="text" name="logo" value="' + esc(x.logo || '') + '"></label>' +
+          '<div class="g2"><label>Logo image URL (optional)<input type="text" name="logo" value="' + esc(x.logo || '') + '"></label>' +
+          '<label>Instant payout coin (NOWPayments code, e.g. ltc, doge, sol, btc, usdttrc20 — blank = manual)<input type="text" name="payCurrency" value="' + esc(x.payCurrency || '') + '"></label></div>' +
           '<label class="ck"><input type="checkbox" name="active"' + (x.active ? ' checked' : '') + '> Active</label><p class="msg hidden"></p><div><button class="btn btn-g" type="submit">Save Reward</button></div></form>';
         $('#rf').onsubmit = function (e) { e.preventDefault(); var f = this; api('adminSaveReward', { reward: U.fd(f) }).then(function () { P.rewards(); }).catch(function (x2) { U.say($('.msg', f), x2.message); }); };
       }
@@ -284,6 +287,38 @@
           '<td style="white-space:nowrap"><a class="btn btn-b btn-xs" href="mailto:' + esc(k.email) + '?subject=' + encodeURIComponent('Re: ' + k.subject) + '">Reply</a> <button class="btn btn-w btn-xs" data-tk="' + esc(k.id) + '" data-st="' + (k.status === 'Open' ? 'Closed' : 'Open') + '">' + (k.status === 'Open' ? 'Close' : 'Reopen') + '</button></td></tr>';
       }), 'No tickets.'));
       $$('[data-tk]').forEach(function (b) { b.onclick = function () { api('adminSetTicket', { id: b.getAttribute('data-tk'), status: b.getAttribute('data-st') }).then(function () { menu(); P.tickets(); }).catch(U.err); }; });
+    }).catch(fail);
+  };
+
+  // ---------- crypto payouts (NOWPayments) ----------
+  P.payouts = function (check) {
+    api('adminPayoutStatus', { check: check === 'check' }).then(function (o) {
+      function key(k, label, type) { return '<label>' + label + ' ' + (o.keys[k] ? '<span class="bd b-on">saved</span>' : '<span class="bd b-off">not set</span>') +
+        '<input type="' + (type || 'password') + '" name="' + k + '" autocomplete="off" placeholder="' + (o.keys[k] ? 'leave blank to keep' : 'paste here') + '"></label>'; }
+      var bal = o.balance ? Object.keys(o.balance).map(function (c) { var v = o.balance[c]; return '<span class="rw2">' + esc(c.toUpperCase()) + ': <b>' + esc(v && v.amount != null ? v.amount : v) + '</b></span>'; }).join('') || '<span class="muted">Empty balance.</span>' : '';
+      pane.innerHTML = box('<span>Instant crypto payouts</span><span>' + U.bd(o.on ? 'on' : 'off', o.on ? 'ON' : 'OFF') + '</span>',
+        '<div class="bb"><div class="stat"><div class="' + (o.on ? '' : 'warn') + '"><b>' + esc(o.provider) + '</b><span>Provider (Settings → payoutProvider)</span></div>' +
+          '<div><b>Lv ' + esc((U.meData.instant || {}).level || '') + '+</b><span>Required level (instantCryptoLevel)</span></div><div><b>' + (o.sandbox ? 'Sandbox' : 'Live') + '</b><span>Server (nowSandbox)</span></div></div>' +
+          (o.error ? '<p class="msg err" style="margin-top:10px">' + esc(o.error) + '</p>' : '') + (bal ? '<div style="margin-top:10px"><b>NOWPayments balance:</b><br>' + bal + '</div>' : '') +
+          '<div class="inl" style="margin-top:10px"><a class="btn btn-b" href="#payouts/check">Test connection &amp; show balance</a><button class="btn btn-k" type="button" id="psync">Sync payouts now</button><a class="btn btn-w" href="#settings">Payout settings</a></div></div>', 'g') +
+        box('<span>NOWPayments keys</span><span class="muted">stored in Script Properties — never shown again</span>',
+          (o.canHttp ? '' : '<p class="msg info" style="margin:12px 12px 0">Demo mode: keys can only be saved on the live Google Sheets backend. Set payoutProvider = demo to try instant payouts with fake hashes.</p>') +
+          '<form class="f bb" id="kf"><div class="g2">' + key('apiKey', 'API key') + key('twofa', '2FA secret (base32, from the authenticator setup)') + key('email', 'Account email', 'email') + key('password', 'Account password') + '</div>' +
+          '<p class="msg hidden"></p><div><button class="btn btn-g" type="submit">Save keys</button></div></form>') +
+        box('<span>Setup checklist</span>', '<div class="bb"><ol style="margin:0;padding-left:20px;line-height:1.8">' +
+          '<li>Create a NOWPayments account, verify it and <b>top up</b> your balance with the coins you want to pay out.</li>' +
+          '<li>Dashboard → Settings → Payments: create an <b>API key</b>. Turn on <b>2FA with an authenticator app</b> and copy the secret (the text code shown next to the QR).</li>' +
+          '<li>Google Apps Script has no fixed IP: ask NOWPayments support (partners@nowpayments.io) to <b>allow API payouts without IP whitelisting</b> for your account, or they will be rejected.</li>' +
+          '<li>Paste the API key, email, password and 2FA secret above, then press <b>Test connection</b>.</li>' +
+          '<li>Settings: set <b>payoutProvider = nowpayments</b> and adjust instantCryptoLevel, instantCryptoMaxUsd, instantCryptoDailyUsd, instantCryptoDailyTotalUsd and instantMinAgeDays.</li>' +
+          '<li>In the Google Sheet menu: <b>CashBlitz → Turn on payout auto-sync</b> so transaction hashes are fetched every 5 minutes.</li>' +
+          '<li>Rewards &amp; Stock: crypto rewards (ltc, sol, doge, btc) pay out automatically; set "Instant payout coin" for others (e.g. usdttrc20).</li></ol>' +
+          '<p class="muted" style="margin-top:8px">Members below the level, new accounts, flagged users and amounts over the limits still go to manual review in Withdrawals. Test with small amounts first, or set nowSandbox = true.</p></div>');
+      $('#psync').onclick = function () { var b = this; U.busy(b, true); api('adminSyncPayouts').then(function (r) { U.busy(b, false); alert(r.updated + ' payout(s) updated.'); }).catch(function (e) { U.busy(b, false); U.err(e); }); };
+      $('#kf').onsubmit = function (e) {
+        e.preventDefault(); var f = this, m = $('.msg', f), d = U.fd(f);
+        api('adminSavePayoutKeys', d).then(function () { U.say(m, 'Saved.', 'ok'); setTimeout(function () { P.payouts(); }, 600); }).catch(function (x) { U.say(m, x.message); });
+      };
     }).catch(fail);
   };
 

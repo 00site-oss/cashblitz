@@ -32,6 +32,20 @@
     name = String(name || '?'); var h = 0; for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 997;
     return '<span class="av ' + (cls || '') + '" style="background:' + COLORS[h % COLORS.length] + '">' + U.esc(name.charAt(0)) + (level ? '<i>' + level + '</i>' : '') + '</span>';
   };
+  var EXPLORER = { btc: 'https://mempool.space/tx/', ltc: 'https://litecoinspace.org/tx/', doge: 'https://blockchair.com/dogecoin/transaction/', sol: 'https://solscan.io/tx/',
+    eth: 'https://etherscan.io/tx/', usdterc20: 'https://etherscan.io/tx/', usdc: 'https://etherscan.io/tx/', trx: 'https://tronscan.org/#/transaction/', usdttrc20: 'https://tronscan.org/#/transaction/',
+    bnbbsc: 'https://bscscan.com/tx/', ton: 'https://tonviewer.com/transaction/', bch: 'https://blockchair.com/bitcoin-cash/transaction/', xrp: 'https://xrpscan.com/tx/' };
+  /* Shows a withdrawal's payment reference: blockchain hash (linked to an explorer), else note/address. */
+  U.payRef = function (w) {
+    if (w.txHash) {
+      var short = w.txHash.slice(0, 10) + '…' + w.txHash.slice(-6), url = EXPLORER[String(w.currency).toLowerCase()];
+      var demo = String(w.payoutId).indexOf('DEMO-') === 0;
+      return '<span title="' + U.esc(w.txHash) + '">TX: ' + (url && !demo ? '<a class="mono" target="_blank" rel="noopener" href="' + url + encodeURIComponent(w.txHash) + '">' + U.esc(short) + '</a>' : '<span class="mono">' + U.esc(short) + '</span>' + (demo ? ' <span class="muted">(demo)</span>' : '')) + '</span>' +
+        (w.cryptoAmount ? '<div class="muted">' + U.esc(w.cryptoAmount) + ' ' + U.esc(String(w.currency).toUpperCase()) + '</div>' : '');
+    }
+    if (w.status === 'Processing') return '<span class="y">&#9889; Sending…</span>' + (w.note ? '<div class="muted">' + U.esc(w.note) + '</div>' : '');
+    return w.note ? '<span class="mono">' + U.esc(w.note) + '</span>' : '<span class="muted">' + U.esc(w.address || '—') + '</span>';
+  };
   U.siteBase = function () { var s = U.meData && U.meData.siteUrl; return (s || location.href.replace(/[^\/]*([?#].*)?$/, '')).replace(/\/?$/, '/'); };
   U.modal = function (html, wide) {
     var m = document.createElement('div'); m.className = 'modal';

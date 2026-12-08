@@ -128,3 +128,28 @@ FILES
  * Brand names in the default rewards (Amazon, Steam, Roblox, PayPal, Visa)
    are just text labels — no logos are included. Only offer what you can
    actually buy and deliver.
+
+INSTANT CRYPTO CASHOUTS (NOWPayments)
+-------------------------------------
+ Members at level 5+ (Settings -> instantCryptoLevel) who cash out a crypto
+ reward get paid automatically from your NOWPayments balance. Their Cash Out
+ page shows "Sending..." and then the blockchain transaction hash (linked to a
+ block explorer). Everyone else, new accounts (instantMinAgeDays), flagged
+ users and amounts above the limits go to manual review as before.
+ Admins can set any member's level in Members -> click user -> Level
+ (blank = automatic from lifetime earnings).
+
+ Setup:
+  1. NOWPayments: verify your account, top up the coins you pay out, create an
+     API key, turn on 2FA with an authenticator app (copy the text secret).
+  2. Ask NOWPayments support to allow API payouts without IP whitelisting
+     (Google Apps Script has no fixed IP).
+  3. Paste the new Code.gs, run setupSheets, Deploy -> New version. Approve the
+     new permissions (external requests + triggers).
+  4. Admin -> Crypto Payouts: paste API key, account email, password and 2FA
+     secret (stored in Script Properties, not in the Sheet). Test connection.
+  5. Settings: payoutProvider = nowpayments. Adjust instantCryptoLevel,
+     instantCryptoMaxUsd, instantCryptoDailyUsd, instantCryptoDailyTotalUsd.
+     nowSandbox = true uses the NOWPayments test server.
+  6. Sheet menu: CashBlitz -> Turn on payout auto-sync (fetches hashes every 5 min).
+ payoutProvider = demo sends nothing and makes fake hashes (for testing).

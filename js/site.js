@@ -195,7 +195,7 @@
         var l = rewards.filter(function (r) { return r.category === c[0]; });
         if (l.length) html += '<div class="sh">' + c[1] + '</div><div class="walls">' + l.map(function (r) {
           return '<div class="panel wall' + (r.active ? '' : ' off') + '" data-rw="' + esc(r.id) + '"><div class="lb"><img src="' + esc(r.logo || U.payIcon(r.name)) + '" alt="" style="height:40px"></div><div class="nm">' + esc(r.name) + '</div>' +
-            '<div class="ds">from ' + U.usd(r.denoms[0] || r.minCoins) + (r.feeCoins ? ' · fee ' + U.c(r.feeCoins) : ' · no fee') + '</div><a class="btn btn-g btn-xs" href="#">' + (r.active ? 'Redeem' : 'Unavailable') + '</a></div>';
+            '<div class="ds">from ' + U.usd(r.denoms[0] || r.minCoins) + (r.feeCoins ? ' · fee ' + U.c(r.feeCoins) : ' · no fee') + (r.instant ? '<br><span class="y">&#9889; Instant · Lv ' + ((U.meData.instant || {}).level || 5) + '+</span>' : '') + '</div><a class="btn btn-g btn-xs" href="#">' + (r.active ? 'Redeem' : 'Unavailable') + '</a></div>';
         }).join('') + '</div><div class="panel pad hidden" data-pick="' + c[0] + '" style="margin-top:12px"></div>';
       });
       view.innerHTML = html;
@@ -212,7 +212,11 @@
     $$('[data-pick]').forEach(function (p) { p.classList.add('hidden'); p.innerHTML = ''; });
     var box = $('[data-pick="' + r.category + '"]'); box.classList.remove('hidden');
     var opts = r.denoms.length ? r.denoms : [1, 2, 5, 10].map(function (k) { return r.minCoins * k; }), sel = opts[0];
-    box.innerHTML = '<h3 style="margin-bottom:10px">' + esc(r.name) + '</h3><div class="denoms">' + opts.map(function (d) { return '<div class="denom" data-d="' + d + '"><b>' + U.usd(d) + '</b><span>' + U.c(d) + ' coins</span></div>'; }).join('') + '</div>' +
+    var ins = U.meData.instant || {}, insNote = '';
+    if (r.instant) insNote = me.level >= ins.level
+      ? '<p class="msg ok" style="margin-bottom:10px">&#9889; <b>Instant payout:</b> sent straight to your wallet in minutes — the transaction hash shows in Cash Out. (Up to $' + ins.maxUsd + ' per cashout.)</p>'
+      : '<p class="msg info" style="margin-bottom:10px">&#9889; Instant crypto payouts unlock at <b>level ' + ins.level + '</b> (you are level ' + me.level + '). Until then, crypto cashouts are reviewed and sent manually.</p>';
+    box.innerHTML = '<h3 style="margin-bottom:10px">' + esc(r.name) + '</h3>' + insNote + '<div class="denoms">' + opts.map(function (d) { return '<div class="denom" data-d="' + d + '"><b>' + U.usd(d) + '</b><span>' + U.c(d) + ' coins</span></div>'; }).join('') + '</div>' +
       (r.denoms.length ? '' : '<div class="inl" style="margin-top:10px"><span class="muted">Custom amount (coins):</span><input type="number" id="camt" min="' + r.minCoins + '" step="1" style="width:140px"></div>') +
       '<div class="cost"><div class="sum"><div class="kv"><span>Value</span><b id="cv"></b></div><div class="kv"><span>Fee</span><b>' + U.c(r.feeCoins) + ' coins</b></div><div class="kv" style="border:0"><span>Total cost</span><b class="y" id="ct"></b></div></div>' +
       '<div class="f" style="flex:1;min-width:220px">' + (r.field ? '<label>' + esc(r.field) + '<input type="text" id="addr" required></label>' : '<span class="muted">Your code appears under Cash Out (and in your notifications).</span>') + '<p class="msg hidden" id="pm"></p></div>' +
@@ -227,7 +231,8 @@
       U.busy(b, true);
       api('withdraw', { reward: r.id, coins: sel, address: addr ? addr.value : '' }).then(function (x) {
         U.me = me = x.user; U.paint(); location.hash = 'cashout';
-        setTimeout(function () { alert(x.instant ? 'Done! Your code is shown under Cash Out.' : 'Request sent! You\'ll get a notification when it\'s processed.'); }, 60);
+        var w = x.withdrawal, msg = w.txHash ? 'Sent! Transaction hash: ' + w.txHash : x.processing ? 'Sending now! The transaction hash will appear in Cash Out within a few minutes.' : x.instant ? 'Done! Your code is shown under Cash Out.' : 'Request sent! You\'ll get a notification when it\'s processed.' + (x.instantMsg ? ' (' + x.instantMsg + ')' : '');
+        setTimeout(function () { alert(msg); }, 60);
       }).catch(function (x) { U.busy(b, false); U.say('#pm', x.message); });
     };
     box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -237,11 +242,15 @@
   R.cashout = function () {
     if (needLogin('Cash Out')) return;
     Promise.all([U.refreshMe(), api('myWithdrawals')]).then(function (res) {
-      var u = me = res[0], w = res[1], pend = w.filter(function (x) { return x.status === 'Pending'; });
+      var u = me = res[0], w = res[1], pend = w.filter(function (x) { return x.status === 'Pending' || x.status === 'Processing'; });
+      if (w.some(function (x) { return x.status === 'Processing'; })) timers.push(setInterval(function () {
+        api('syncMyPayouts').then(function (l) { if (!l.some(function (x) { return x.status === 'Processing'; })) R.cashout(); }).catch(function () {});
+      }, 20000));
       view.innerHTML = head('Withdraw Rewards', '<a class="btn btn-g" href="#shop">Browse rewards</a>') +
+        ((U.meData.instant || {}).on ? '<p class="msg ' + (u.level >= U.meData.instant.level ? 'ok' : 'info') + '" style="margin-bottom:12px">&#9889; Instant crypto cashouts ' + (u.level >= U.meData.instant.level ? '<b>unlocked</b> — crypto rewards are sent automatically and show a transaction hash.' : 'unlock at <b>level ' + U.meData.instant.level + '</b>. You are level ' + u.level + '.') + '</p>' : '') +
         '<div class="stats4" style="margin-top:0"><div class="panel"><b>' + U.c(u.balance) + '</b><span>Balance (coins)</span></div><div class="panel"><b>' + U.usd(u.balance) + '</b><span>Value</span></div><div class="panel"><b>' + pend.length + '</b><span>Pending</span></div><div class="panel"><b>' + w.filter(function (x) { return x.status === 'Paid'; }).length + '</b><span>Paid</span></div></div>' +
         '<div class="sh">My withdrawals</div><div class="panel">' + U.table(['Date', 'Reward', 'Coins', 'Value', 'Status', 'Details'], w.map(function (x) {
-          return '<tr><td>' + U.dt(x.requested) + '</td><td>' + esc(x.rewardName) + '</td><td>' + U.c(x.coins) + '</td><td>$' + x.usd.toFixed(2) + '</td><td>' + U.bd(x.status) + '</td><td>' + (x.note ? '<span class="mono">' + esc(x.note) + '</span>' : '<span class="muted">' + esc(x.address || '—') + '</span>') + '</td></tr>';
+          return '<tr><td>' + U.dt(x.requested) + '</td><td>' + esc(x.rewardName) + '</td><td>' + U.c(x.coins) + '</td><td>$' + x.usd.toFixed(2) + '</td><td>' + U.bd(x.status) + '</td><td>' + U.payRef(x) + '</td></tr>';
         }), 'No withdrawals yet. <a href="#shop">Pick a reward</a>') + '</div>';
     }).catch(fail);
   };
@@ -263,7 +272,7 @@
       function kv(rows) { return rows.map(function (k) { return '<div class="kv"><span>' + k[0] + '</span><b>' + k[1] + '</b></div>'; }).join(''); }
       var tabs = [['withdrawals', 'Withdrawals'], ['completed', 'Completed Offers'], ['held', 'Held Offers'], ['chargebacks', 'Chargebacks']];
       var tables = {
-        withdrawals: U.table(['ID', 'Type', 'Coins', 'Status', 'Date', 'Payment Reference'], w.map(function (x) { return '<tr><td class="mono">' + esc(x.id.slice(-8)) + '</td><td>' + esc(x.rewardName) + '</td><td>' + U.c(x.coins) + '</td><td>' + U.bd(x.status) + '</td><td>' + U.date(x.requested) + '</td><td>' + (x.note ? '<span class="mono">' + esc(x.note) + '</span>' : '—') + '</td></tr>'; }), 'No withdrawals yet.'),
+        withdrawals: U.table(['ID', 'Type', 'Coins', 'Status', 'Date', 'Payment Reference'], w.map(function (x) { return '<tr><td class="mono">' + esc(x.id.slice(-8)) + '</td><td>' + esc(x.rewardName) + '</td><td>' + U.c(x.coins) + '</td><td>' + U.bd(x.status) + '</td><td>' + U.date(x.requested) + '</td><td>' + U.payRef(x) + '</td></tr>'; }), 'No withdrawals yet.'),
         completed: U.table(['Offer', 'Coins', 'Status', 'Date'], o.completed.map(function (x) { return '<tr><td>' + esc(x.description) + '</td><td>' + U.coin(x.amount) + '</td><td>' + U.bd(x.status) + '</td><td>' + U.dt(x.date) + '</td></tr>'; }), 'No completed offers yet.'),
         held: U.table(['Offer', 'Coins', 'Status', 'Date'], o.held.map(function (x) { return '<tr><td>' + esc(x.description) + '</td><td>' + U.c(x.amount) + '</td><td>' + U.bd('Pending', 'On hold') + '</td><td>' + U.dt(x.date) + '</td></tr>'; }), 'No offers on hold.'),
         chargebacks: U.table(['Offer', 'Coins', 'Date'], o.chargebacks.map(function (x) { return '<tr><td>' + esc(x.description) + '</td><td>' + U.coin(x.amount) + '</td><td>' + U.dt(x.date) + '</td></tr>'; }), 'No chargebacks. Nice!')

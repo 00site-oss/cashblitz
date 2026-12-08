@@ -11,8 +11,10 @@
  *   4. Paste that URL into js/config.js → API_URL and upload the site files.
  *  After editing this code: Deploy → Manage deployments → Edit → Version: New version → Deploy.
  *
- *  Sheets: Users, Sessions, Transactions, Withdrawals, Rewards, GiftCards, PromoCodes, Chat, Tickets,
+ *  Sheets: Users, Sessions, Transactions, Withdrawals, Rewards, GiftCards, PromoCodes, Chat, Tickets, PollVotes,
  *          Settings, AdminLogs, Postbacks, Offerwalls.   Never rename the header row.
+ *  Instant crypto payouts (NOWPayments): keys live in Script Properties (set them in Admin -> Crypto Payouts).
+ *  Turn on the 5-minute hash sync from the sheet menu: CashBlitz -> Turn on payout auto-sync.
  *  All amounts are COINS (Settings → coinsPerDollar, default 1000 = $1).
  * ============================================================
  */
@@ -26,11 +28,11 @@ var SPREADSHEET_ID = '';
  * an "env" gives time, hashing, randomness and email.
  */
 var CB_SCHEMA = {
-  Users: ['id', 'username', 'email', 'passHash', 'salt', 'role', 'balance', 'lifetime', 'referrer', 'status', 'joined', 'lastLogin', 'lastFaucet', 'note', 'refCode', 'hideLevel'],
+  Users: ['id', 'username', 'email', 'passHash', 'salt', 'role', 'balance', 'lifetime', 'referrer', 'status', 'joined', 'lastLogin', 'lastFaucet', 'note', 'refCode', 'hideLevel', 'levelOverride'],
   Sessions: ['id', 'userId', 'expires', 'scope'],
   Transactions: ['id', 'userId', 'username', 'type', 'description', 'amount', 'status', 'date', 'ref'],
-  Withdrawals: ['id', 'userId', 'username', 'reward', 'rewardName', 'coins', 'usd', 'fee', 'address', 'status', 'requested', 'processed', 'note'],
-  Rewards: ['id', 'name', 'category', 'minCoins', 'feeCoins', 'denoms', 'field', 'color', 'active', 'sort', 'logo'],
+  Withdrawals: ['id', 'userId', 'username', 'reward', 'rewardName', 'coins', 'usd', 'fee', 'address', 'status', 'requested', 'processed', 'note', 'payoutId', 'txHash', 'currency', 'cryptoAmount'],
+  Rewards: ['id', 'name', 'category', 'minCoins', 'feeCoins', 'denoms', 'field', 'color', 'active', 'sort', 'logo', 'payCurrency'],
   GiftCards: ['id', 'reward', 'coins', 'code', 'status', 'assignedTo', 'date'],
   PromoCodes: ['id', 'coins', 'maxUses', 'uses', 'expires', 'active', 'note'],
   Chat: ['id', 'username', 'message', 'date'],
@@ -60,6 +62,13 @@ var CB_DEFAULT_SETTINGS = [
   ['pollOptions', 'Surveys,Games,Apps,Videos', 'Poll answers, comma separated'],
   ['pollCoins', '2', 'Bonus coins for voting in the daily poll (0 = none)'],
   ['adminPin', '', 'PIN code for the admin login keypad (digits; blank = no PIN). Set one!'],
+  ['payoutProvider', 'off', 'Instant crypto payouts: off | nowpayments | demo (fake hashes, for testing)'],
+  ['instantCryptoLevel', '5', 'Minimum member level for instant crypto cashouts'],
+  ['instantCryptoMaxUsd', '20', 'Largest single instant crypto cashout in USD (bigger ones go to manual review)'],
+  ['instantCryptoDailyUsd', '50', 'Max instant crypto USD per member per day'],
+  ['instantCryptoDailyTotalUsd', '300', 'Max instant crypto USD for the whole site per day'],
+  ['instantMinAgeDays', '3', 'Account must be at least this many days old for instant cashouts'],
+  ['nowSandbox', 'false', 'true = use the NOWPayments sandbox (test) server'],
   ['demoMode', 'false', 'true = the built-in Demo Offerwall can credit coins (testing only)'],
   ['announcement', 'Welcome to CashBlitz! Use promo code WELCOME for free coins.', 'Banner on the Earn page'],
   ['siteUrl', '', 'Public URL of your site (for referral links)'],
@@ -133,18 +142,19 @@ function CB_Core(store, env) {
   function cpd() { return num(S('coinsPerDollar')) || 1000; }
   function usd(c) { return Math.round(num(c) / cpd() * 100) / 100; }
 
+  function userLevel(u) { var o = Math.floor(num(u.levelOverride)); return o >= 1 ? Math.min(100, o) : levelOf(u.lifetime); }
   function levelOf(lifetime) { var per = num(S('levelCoins')) || 5000; return Math.min(100, 1 + Math.floor(Math.max(num(lifetime), 0) / per)); }
-  function faucetAmount(u) { return r2(num(S('faucetCoins')) * (1 + (levelOf(u.lifetime) - 1) * num(S('faucetLevelBonus')) / 100)); }
+  function faucetAmount(u) { return r2(num(S('faucetCoins')) * (1 + (userLevel(u) - 1) * num(S('faucetLevelBonus')) / 100)); }
 
   function pub(u, admin) {
     if (!u) return null;
-    var per = num(S('levelCoins')) || 5000, lt = num(u.lifetime), lvl = levelOf(lt);
+    var per = num(S('levelCoins')) || 5000, lt = num(u.lifetime), lvl = userLevel(u);
     var o = {
       id: str(u.id), username: str(u.username), email: str(u.email), role: str(u.role), status: str(u.status),
       balance: r2(u.balance), lifetime: r2(lt), level: lvl, levelPct: lvl >= 100 ? 100 : Math.floor((lt % per) / per * 100), nextLevelAt: lvl * per,
       referrer: str(u.referrer), joined: num(u.joined), lastLogin: num(u.lastLogin),
       faucetReadyAt: num(u.lastFaucet) ? num(u.lastFaucet) + num(S('faucetMinutes')) * MIN : 0, faucetAmount: faucetAmount(u),
-      refCode: str(u.refCode) || str(u.username), hideLevel: str(u.hideLevel) === 'true'
+      refCode: str(u.refCode) || str(u.username), hideLevel: str(u.hideLevel) === 'true', levelOverride: Math.floor(num(u.levelOverride)) || 0
     };
     if (admin) o.note = str(u.note);
     return o;
@@ -199,16 +209,94 @@ function CB_Core(store, env) {
   // ---- views ----
   function rewardView(r) {
     return { id: str(r.id), name: str(r.name), category: str(r.category), minCoins: num(r.minCoins), feeCoins: num(r.feeCoins),
-      denoms: str(r.denoms).split(',').map(num).filter(Boolean), field: str(r.field), color: str(r.color) || '#555', active: str(r.active) === 'true', sort: num(r.sort), logo: str(r.logo) };
+      denoms: str(r.denoms).split(',').map(num).filter(Boolean), field: str(r.field), color: str(r.color) || '#555', active: str(r.active) === 'true', sort: num(r.sort), logo: str(r.logo), payCurrency: payCur(r), instant: !!payCur(r) && payoutsOn() };
   }
   function rewardsSorted() { return store.all('Rewards').map(rewardView).sort(function (a, b) { return a.sort - b.sort; }); }
   function wdView(w, forUser) {
     var o = { id: str(w.id), username: str(w.username), userId: str(w.userId), reward: str(w.reward), rewardName: str(w.rewardName), coins: r2(w.coins), usd: r2(w.usd), fee: r2(w.fee),
-      address: str(w.address), status: str(w.status), requested: num(w.requested), processed: num(w.processed), note: str(w.note) };
+      address: str(w.address), status: str(w.status), requested: num(w.requested), processed: num(w.processed), note: str(w.note),
+      payoutId: str(w.payoutId), txHash: str(w.txHash), currency: str(w.currency), cryptoAmount: str(w.cryptoAmount) };
     if (!forUser) { var u = byId('Users', w.userId); o.userStatus = u ? str(u.status) : '?'; o.userLifetime = u ? r2(u.lifetime) : 0; o.userBalance = u ? r2(u.balance) : 0; }
     return o;
   }
-  function chatView(c) { var u = findUser(c.username); return { id: str(c.id), username: str(c.username), message: str(c.message), date: num(c.date), level: u && str(u.hideLevel) !== 'true' ? levelOf(u.lifetime) : 0, admin: !!u && str(u.role) === 'admin' }; }
+  function chatView(c) { var u = findUser(c.username); return { id: str(c.id), username: str(c.username), message: str(c.message), date: num(c.date), level: u && str(u.hideLevel) !== 'true' ? userLevel(u) : 0, admin: !!u && str(u.role) === 'admin' }; }
+
+  // ---- instant crypto payouts (NOWPayments) ----
+  var KNOWN_COINS = { btc: 1, ltc: 1, doge: 1, sol: 1, eth: 1, trx: 1, bch: 1, xrp: 1, usdttrc20: 1, usdterc20: 1, usdc: 1, bnbbsc: 1, ton: 1 };
+  function payCur(r) { var c = lc(r.payCurrency).trim(); if (c) return c; return str(r.category) === 'crypto' && KNOWN_COINS[lc(r.id)] ? lc(r.id) : ''; }
+  function secret(k) { return env.secret ? str(env.secret(k)) : ''; }
+  function payoutsOn() {
+    var p = S('payoutProvider');
+    if (p === 'demo') return true;
+    return p === 'nowpayments' && !!env.http && !!(secret('NOW_API_KEY') && secret('NOW_EMAIL') && secret('NOW_PASSWORD'));
+  }
+  function npCall(method, path, body, jwt) {
+    var h = { 'x-api-key': secret('NOW_API_KEY') };
+    if (jwt) h.Authorization = 'Bearer ' + jwt;
+    var base = S('nowSandbox') === 'true' ? 'https://api-sandbox.nowpayments.io/v1' : 'https://api.nowpayments.io/v1';
+    var r = env.http({ method: method, url: base + path, headers: h, body: body ? JSON.stringify(body) : null }), j;
+    try { j = JSON.parse(r.body); } catch (e) { j = { message: str(r.body).slice(0, 200) }; }
+    if (r.status >= 300) { var er = new Error('NOWPayments: ' + (j.message || ('HTTP ' + r.status))); er.status = r.status; throw er; }
+    return j;
+  }
+  function npToken() { return str(npCall('POST', '/auth', { email: secret('NOW_EMAIL'), password: secret('NOW_PASSWORD') }).token); }
+  function instantCheck(u, r, usdValue) {
+    if (!payoutsOn() || !payCur(r)) return 'off';
+    if (str(u.status) !== 'active') return 'Account under review — manual payout.';
+    if (userLevel(u) < num(S('instantCryptoLevel'))) return 'Instant crypto unlocks at level ' + num(S('instantCryptoLevel')) + '.';
+    if (now() - num(u.joined) < num(S('instantMinAgeDays')) * DAY) return 'Account too new for instant payouts.';
+    if (usdValue > num(S('instantCryptoMaxUsd'))) return 'Above the instant limit — manual payout.';
+    var t0 = dayStart(now()), mine = 0, all = 0;
+    store.all('Withdrawals').forEach(function (w) { if (str(w.payoutId) && num(w.requested) >= t0 && str(w.status) !== 'Denied') { all += num(w.usd); if (str(w.userId) === str(u.id)) mine += num(w.usd); } });
+    if (mine + usdValue > num(S('instantCryptoDailyUsd'))) return 'Daily instant limit reached — manual payout.';
+    if (all + usdValue > num(S('instantCryptoDailyTotalUsd'))) return 'Site instant limit reached for today — manual payout.';
+    return 'ok';
+  }
+  /* Sends the crypto. Returns {payoutId, cryptoAmount, currency, txHash?} or throws. */
+  function sendCrypto(w, cur) {
+    if (S('payoutProvider') === 'demo') return { payoutId: 'DEMO-' + env.rand(10), currency: cur, cryptoAmount: '' };
+    var est = npCall('GET', '/estimate?amount=' + encodeURIComponent(w.usd) + '&currency_from=usd&currency_to=' + encodeURIComponent(cur));
+    var amt = Math.floor(num(est.estimated_amount) * 1e6) / 1e6;
+    if (!(amt > 0)) throw new Error('Could not price ' + cur.toUpperCase() + '.');
+    var jwt = npToken();
+    var res = npCall('POST', '/payout', { withdrawals: [{ address: str(w.address), currency: cur, amount: amt }] }, jwt);
+    var batch = str(res.id || (res.withdrawals && res.withdrawals[0] && res.withdrawals[0].batch_withdrawal_id));
+    if (!batch) throw new Error('NOWPayments did not return a payout ID.');
+    var out = { payoutId: batch, currency: cur, cryptoAmount: str(amt) };
+    if (secret('NOW_2FA_SECRET') && env.totp) {
+      try { npCall('POST', '/payout/' + batch + '/verify', { verification_code: env.totp(secret('NOW_2FA_SECRET')) }, jwt); }
+      catch (e) { out.verifyError = e.message; }
+    } else out.verifyError = 'No 2FA secret saved — verify this payout in your NOWPayments dashboard.';
+    return out;
+  }
+  function setWithdrawStatus(w, st, patch) {
+    patch = patch || {}; patch.status = st; if (st !== 'Processing' && st !== 'Pending') patch.processed = now();
+    store.update('Withdrawals', w.id, patch);
+    store.all('Transactions').forEach(function (t) { if (str(t.type) === 'withdraw' && str(t.ref) === str(w.id)) store.update('Transactions', t.id, { status: st === 'Denied' ? 'Refunded' : st }); });
+  }
+  /* Checks every Processing payout and records its blockchain hash when sent. */
+  function syncPayouts(filterUserId) {
+    var list = store.all('Withdrawals').filter(function (w) { return str(w.status) === 'Processing' && str(w.payoutId) && (!filterUserId || str(w.userId) === str(filterUserId)); });
+    if (!list.length) return 0;
+    var jwt = null, changed = 0;
+    list.forEach(function (w) {
+      try {
+        if (str(w.payoutId).indexOf('DEMO-') === 0) { setWithdrawStatus(w, 'Paid', { txHash: env.hash(str(w.id) + ':' + now()) }); changed++; return; }
+        if (!payoutsOn()) return;
+        jwt = jwt || npToken();
+        var r = npCall('GET', '/payout/' + encodeURIComponent(str(w.payoutId)), null, jwt);
+        var items = r.withdrawals || (Array.isArray(r) ? r : [r]), it = items[0] || {};
+        var st = str(it.status || r.status).toUpperCase(), hash = str(it.hash || r.hash);
+        if (hash && hash !== str(w.txHash)) { store.update('Withdrawals', w.id, { txHash: hash }); changed++; }
+        if (st === 'FINISHED') { setWithdrawStatus(w, 'Paid', { txHash: hash || str(w.txHash) }); changed++; }
+        else if (st === 'FAILED' || st === 'REJECTED' || st === 'EXPIRED') {
+          var u = byId('Users', w.userId); if (u) store.update('Users', u.id, { balance: r2(num(u.balance) + num(w.coins)) });
+          setWithdrawStatus(w, 'Denied', { note: 'Payout failed at the network (' + st + '). Coins returned to your balance.' }); changed++;
+        }
+      } catch (e) { /* try again next sync */ }
+    });
+    return changed;
+  }
 
   // ---- leaderboard ----
   var PERIODS = { daily: 'lbDaily', weekly: 'lbWeekly', monthly: 'lbMonthly', alltime: '' };
@@ -318,7 +406,7 @@ function CB_Core(store, env) {
   // ===== member =====
   A.me = function (p) {
     var u = auth(p);
-    return { user: pub(u), announcement: S('announcement'), coinsPerDollar: cpd(), faucetMinutes: num(S('faucetMinutes')), referralPercent: num(S('referralPercent')), siteUrl: S('siteUrl'), now: now() };
+    return { user: pub(u), instant: { on: payoutsOn(), level: num(S('instantCryptoLevel')), maxUsd: num(S('instantCryptoMaxUsd')) }, announcement: S('announcement'), coinsPerDollar: cpd(), faucetMinutes: num(S('faucetMinutes')), referralPercent: num(S('referralPercent')), siteUrl: S('siteUrl'), now: now() };
   };
   A.faucet = function (p) {
     var u = auth(p), t = now(), wait = num(u.lastFaucet) + num(S('faucetMinutes')) * MIN - t;
@@ -344,6 +432,7 @@ function CB_Core(store, env) {
       .map(function (t) { return { type: str(t.type), description: str(t.description), amount: r2(t.amount), status: str(t.status), date: num(t.date) }; });
   };
   A.rewards = function (p) { auth(p); return rewardsSorted(); };
+  A.syncMyPayouts = function (p) { var u = auth(p); syncPayouts(u.id); return A.myWithdrawals(p); };
   A.myWithdrawals = function (p) { var u = auth(p); return newest(store.all('Withdrawals').filter(function (x) { return str(x.userId) === str(u.id); }), 'requested').map(function (w) { return wdView(w, true); }); };
   A.withdraw = function (p) {
     var u = auth(p), rw = byId('Rewards', p.reward);
@@ -356,13 +445,31 @@ function CB_Core(store, env) {
     if (r.field && address.length < 4) fail('Please enter your ' + r.field + '.');
     var w = { id: newId('W'), userId: u.id, username: u.username, reward: r.id, rewardName: r.name, coins: coins, usd: usd(value), fee: r.feeCoins,
       address: address.slice(0, 300), status: 'Pending', requested: now(), processed: '', note: '' };
+    var cur = payCur(r), instant = cur ? instantCheck(u, r, w.usd) : 'off';
+    if (instant === 'ok' && S('payoutProvider') === 'nowpayments') {
+      try { npCall('POST', '/payout/validate-address', { address: address, currency: cur }); }
+      catch (e) { if (e.status && e.status < 500) fail('That doesn\'t look like a valid ' + cur.toUpperCase() + ' address.'); }
+    }
     var card = null;
     if (S('autoGiftCards') === 'true' && str(u.status) === 'active') card = store.all('GiftCards').filter(function (g) { return str(g.status) === 'Available' && str(g.reward) === r.id && r2(g.coins) === value; })[0];
     if (card) { w.status = 'Paid'; w.processed = now(); w.note = 'Your code: ' + str(card.code); store.update('GiftCards', card.id, { status: 'Assigned', assignedTo: u.username, date: now() }); }
     store.insert('Withdrawals', w);
     store.insert('Transactions', { id: newId('T'), userId: u.id, username: u.username, type: 'withdraw', description: 'Withdraw — ' + r.name, amount: -coins, status: w.status, date: now(), ref: w.id });
     var nb = r2(num(u.balance) - coins); store.update('Users', u.id, { balance: nb }); u.balance = nb;
-    return { withdrawal: wdView(w, true), user: pub(u), instant: !!card };
+    var instantMsg = '';
+    if (instant === 'ok' && !card) {
+      try {
+        var sent = sendCrypto(w, cur);
+        var patch = { payoutId: sent.payoutId, currency: sent.currency, cryptoAmount: sent.cryptoAmount, note: sent.verifyError ? 'Sending — waiting for 2FA verification.' : 'Sending instantly — transaction hash appears shortly.' };
+        setWithdrawStatus(w, 'Processing', patch); for (var pk in patch) w[pk] = patch[pk]; w.status = 'Processing';
+        if (sent.verifyError) log('system', 'Payout needs verification', w.id + ': ' + sent.verifyError);
+        if (S('payoutProvider') === 'demo') { syncPayouts(u.id); var fresh = byId('Withdrawals', w.id); for (var fk in fresh) w[fk] = fresh[fk]; }
+      } catch (e) {
+        store.update('Withdrawals', w.id, { note: 'Queued for manual payout.' }); w.note = 'Queued for manual payout.';
+        log('system', 'Instant payout failed', w.id + ' ' + str(w.username) + ': ' + e.message);
+      }
+    } else if (cur && instant !== 'off' && instant !== 'ok') instantMsg = instant;
+    return { withdrawal: wdView(w, true), user: pub(u), instant: !!card || str(w.status) === 'Paid', processing: str(w.status) === 'Processing', instantMsg: instantMsg };
   };
   A.myOffers = function (p) {
     var u = auth(p), mine = function (t) { return str(t.userId) === str(u.id); };
@@ -402,7 +509,7 @@ function CB_Core(store, env) {
     var u = auth(p), earned = {};
     store.all('Transactions').forEach(function (t) { if (str(t.userId) === str(u.id) && str(t.type) === 'referral') { var k = str(t.ref).split('|')[0]; earned[k] = r2((earned[k] || 0) + num(t.amount)); } });
     var list = store.all('Users').filter(function (x) { return lc(x.referrer) === lc(u.username); })
-      .map(function (x) { return { username: str(x.username), joined: num(x.joined), level: levelOf(x.lifetime), earned: earned[str(x.id)] || 0 }; });
+      .map(function (x) { return { username: str(x.username), joined: num(x.joined), level: userLevel(x), earned: earned[str(x.id)] || 0 }; });
     return { list: list, total: r2(list.reduce(function (a, x) { return a + x.earned; }, 0)), percent: num(S('referralPercent')), siteUrl: S('siteUrl') };
   };
   A.updateProfile = function (p) {
@@ -502,6 +609,11 @@ function CB_Core(store, env) {
       patch.role = str(p.role); what.push('role → ' + p.role);
     }
     if (p.note != null && str(p.note) !== str(u.note)) { patch.note = str(p.note).slice(0, 500); what.push('note'); }
+    if (p.levelOverride != null && str(p.levelOverride) !== str(Math.floor(num(u.levelOverride)) || '')) {
+      var lv = Math.floor(num(p.levelOverride));
+      if (lv < 0 || lv > 100) fail('Level must be 1–100 (blank = automatic).');
+      patch.levelOverride = lv >= 1 ? str(lv) : ''; what.push('level → ' + (lv >= 1 ? lv : 'automatic'));
+    }
     if (p.resetFaucet) { patch.lastFaucet = ''; what.push('faucet reset'); }
     store.update('Users', u.id, patch);
     if (num(p.amount)) {
@@ -552,7 +664,7 @@ function CB_Core(store, env) {
     if (!/^[a-z0-9_-]{2,24}$/.test(id)) fail('Reward ID: 2–24 lowercase letters/numbers (e.g. ltc).');
     var row = { name: str(r.name).trim(), category: ['crypto', 'giftcard', 'cash'].indexOf(str(r.category)) >= 0 ? str(r.category) : 'giftcard',
       minCoins: str(r2(r.minCoins)), feeCoins: str(r2(r.feeCoins)), denoms: str(r.denoms).replace(/[^0-9,]/g, ''), field: str(r.field).trim(), color: str(r.color).trim() || '#555',
-      active: r.active === true || str(r.active) === 'true' ? 'true' : 'false', sort: str(num(r.sort)), logo: str(r.logo).trim() };
+      active: r.active === true || str(r.active) === 'true' ? 'true' : 'false', sort: str(num(r.sort)), logo: str(r.logo).trim(), payCurrency: lc(r.payCurrency).trim() };
     if (!row.name) fail('Give the reward a name.');
     if (byId('Rewards', id)) store.update('Rewards', id, row); else { row.id = id; store.insert('Rewards', row); }
     log(a.username, 'Reward saved', row.name);
@@ -621,6 +733,25 @@ function CB_Core(store, env) {
     if (changed.length) log(a.username, 'Settings saved', changed.join(', '));
     return A.adminSettings(p);
   };
+  A.adminPayoutStatus = function (p) {
+    auth(p, true);
+    var o = { provider: S('payoutProvider'), on: payoutsOn(), sandbox: S('nowSandbox') === 'true',
+      keys: { apiKey: !!secret('NOW_API_KEY'), email: !!secret('NOW_EMAIL'), password: !!secret('NOW_PASSWORD'), twofa: !!secret('NOW_2FA_SECRET') }, canHttp: !!env.http, balance: null, error: '' };
+    if (p.check && S('payoutProvider') === 'nowpayments') {
+      try { o.balance = npCall('GET', '/balance', null, npToken()); } catch (e) { o.error = e.message; }
+    }
+    return o;
+  };
+  A.adminSavePayoutKeys = function (p) {
+    var a = auth(p, true);
+    if (!env.secret) fail('Keys can only be saved on the live (Google Sheets) backend.');
+    var map = { apiKey: 'NOW_API_KEY', email: 'NOW_EMAIL', password: 'NOW_PASSWORD', twofa: 'NOW_2FA_SECRET' }, saved = [];
+    Object.keys(map).forEach(function (k) { if (p[k] != null && str(p[k]).trim() !== '') { env.secret(map[k], str(p[k]).trim()); saved.push(k); } });
+    (p.clear || []).forEach(function (k) { if (map[k]) { env.secret(map[k], ''); saved.push(k + ' cleared'); } });
+    log(a.username, 'Payout keys updated', saved.join(', ') || 'nothing');
+    return A.adminPayoutStatus(p);
+  };
+  A.adminSyncPayouts = function (p) { var a = auth(p, true), n = syncPayouts(); log(a.username, 'Payouts synced', n + ' updated'); return { updated: n }; };
   A.adminLogs = function (p) { auth(p, true); return newest(store.all('AdminLogs')).slice(0, 300).map(function (l) { return { date: num(l.date), admin: str(l.admin), action: str(l.action), details: str(l.details) }; }); };
   A.adminPostbacks = function (p) {
     auth(p, true);
@@ -773,7 +904,8 @@ function CB_Core(store, env) {
       if (!Object.prototype.hasOwnProperty.call(A, action)) fail('Unknown action: ' + action);
       return A[action](params || {});
     },
-    actions: A
+    actions: A,
+    syncPayouts: function () { return syncPayouts(); }
   };
 }
 
@@ -782,7 +914,7 @@ function CB_Seed(store, env, opts) {
   opts = opts || {};
   var t = env.now(), DAY = 86400000;
   function has(table) { return store.all(table).length > 0; }
-  if (!has('Settings')) CB_DEFAULT_SETTINGS.forEach(function (d) { store.insert('Settings', { id: d[0], value: opts.demo && d[0] === 'demoMode' ? 'true' : opts.demo && d[0] === 'adminPin' ? '123456' : d[1], description: d[2] }); });
+  if (!has('Settings')) CB_DEFAULT_SETTINGS.forEach(function (d) { store.insert('Settings', { id: d[0], value: opts.demo && ({ demoMode: 'true', adminPin: '123456', payoutProvider: 'demo', instantMinAgeDays: '0' })[d[0]] || d[1], description: d[2] }); });
   if (!has('Rewards')) {
     [ // id, name, category, minCoins, feeCoins, denoms, field, color
       ['ltc', 'Litecoin (LTC)', 'crypto', 250, 0, '', 'LTC wallet address', '#5b7fa8'],
@@ -871,7 +1003,32 @@ var ENV_ = {
     return b.map(function (x) { var h = ((x + 256) % 256).toString(16); return h.length < 2 ? '0' + h : h; }).join('');
   },
   rand: function (n) { var s = ''; while (s.length < n) s += Utilities.getUuid().replace(/-/g, ''); return s.slice(0, n); },
-  sendMail: function (to, subject, body) { if (to) MailApp.sendEmail(to, subject, body); }
+  sendMail: function (to, subject, body) { if (to) MailApp.sendEmail(to, subject, body); },
+  /* Outgoing HTTPS request (used for NOWPayments instant crypto payouts). */
+  http: function (req) {
+    var o = { method: (req.method || 'get').toLowerCase(), headers: req.headers || {}, muteHttpExceptions: true, followRedirects: true };
+    if (req.body != null) { o.payload = req.body; o.contentType = 'application/json'; }
+    var r = UrlFetchApp.fetch(req.url, o);
+    return { status: r.getResponseCode(), body: r.getContentText() };
+  },
+  /* Secret values (API keys) live in Script Properties, never in the spreadsheet. */
+  secret: function (k, v) {
+    var P = PropertiesService.getScriptProperties();
+    if (v === undefined) return P.getProperty(k) || '';
+    if (v === null || v === '') P.deleteProperty(k); else P.setProperty(k, String(v));
+    return '';
+  },
+  /* 6-digit TOTP code (RFC 6238, SHA-1, 30 s) from a base32 2FA secret — same as Google Authenticator. */
+  totp: function (secret) {
+    var alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', bits = '', bytes = [];
+    String(secret).toUpperCase().replace(/[^A-Z2-7]/g, '').split('').forEach(function (c) { var v = alpha.indexOf(c); bits += ('00000' + v.toString(2)).slice(-5); });
+    for (var i = 0; i + 8 <= bits.length; i += 8) { var b = parseInt(bits.substr(i, 8), 2); bytes.push(b > 127 ? b - 256 : b); }
+    var counter = Math.floor(Date.now() / 30000), msg = [];
+    for (var j = 7; j >= 0; j--) { var x = counter % 256; msg[j] = x > 127 ? x - 256 : x; counter = Math.floor(counter / 256); }
+    var h = Utilities.computeHmacSignature(Utilities.MacAlgorithm.HMAC_SHA_1, msg, bytes).map(function (x) { return (x + 256) % 256; });
+    var o2 = h[19] & 15, code = ((h[o2] & 127) << 24) | (h[o2 + 1] << 16) | (h[o2 + 2] << 8) | h[o2 + 3];
+    return ('000000' + (code % 1000000)).slice(-6);
+  }
 };
 
 /** Table store backed by sheets. Every value is written as plain text so Sheets never reformats it. */
@@ -931,7 +1088,7 @@ SheetStore_.prototype.remove = function (t, id) {
  * ============================================================ */
 // Read-only actions run without the lock so page loads, chat and polling never block postbacks or signups.
 var READ_ONLY_ = { publicStats: 1, chatList: 1, leaderboard: 1, me: 1, offerwalls: 1, transactions: 1, rewards: 1, myWithdrawals: 1, referrals: 1,
-  myOffers: 1, notifications: 1, poll: 1, adminStats: 1, adminUsers: 1, adminUser: 1, adminWithdrawals: 1, adminRewards: 1, adminPromos: 1, adminLeaderboard: 1,
+  myOffers: 1, notifications: 1, poll: 1, adminPayoutStatus: 1, adminStats: 1, adminUsers: 1, adminUser: 1, adminWithdrawals: 1, adminRewards: 1, adminPromos: 1, adminLeaderboard: 1,
   adminSettings: 1, adminLogs: 1, adminPostbacks: 1, adminWalls: 1, adminTickets: 1 };
 
 function run_(p) {
@@ -1032,5 +1189,20 @@ function onOpen() {
     .addItem('Set up / repair sheets', 'setupSheets')
     .addItem('Reset admin password', 'resetAdminPassword')
     .addItem('Clean expired sessions', 'cleanSessions')
+    .addItem('Turn on payout auto-sync (every 5 min)', 'installPayoutSync')
     .addToUi();
+}
+
+
+/* ---------- Instant crypto payouts: background sync of transaction hashes ---------- */
+function syncPayoutsJob() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return;
+  try { CB_Core(new SheetStore_(getSpreadsheet_()), ENV_).syncPayouts(); }
+  finally { SpreadsheetApp.flush(); lock.releaseLock(); }
+}
+function installPayoutSync() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'syncPayoutsJob') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('syncPayoutsJob').timeBased().everyMinutes(5).create();
+  try { SpreadsheetApp.getUi().alert('Payout auto-sync is on: every 5 minutes the script fetches transaction hashes from NOWPayments.'); } catch (e) {}
 }
