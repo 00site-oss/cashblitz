@@ -47,13 +47,16 @@
     chat: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2z"/></svg>',
     bell: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 22a2.5 2.5 0 0 0 2.5-2.5h-5A2.5 2.5 0 0 0 12 22zm7-6V11a7 7 0 0 0-5.5-6.8V3a1.5 1.5 0 0 0-3 0v1.2A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2z"/></svg>',
     out: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 17v-3H3v-4h7V7l5 5-5 5zm4-14h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5v-2h5V5h-5V3z"/></svg>',
+    earn: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 1a6 6 0 1 1 0 12 6 6 0 0 1 0-12zm.7 2.5h-1.4v.9c-1.1.2-1.9 1-1.9 2 0 1.2 1 1.7 2.1 2 .9.2 1.2.4 1.2.8s-.4.7-1 .7c-.7 0-1.1-.3-1.2-.9H9.2c.1 1.1.9 1.8 2.1 2v.9h1.4v-.9c1.2-.2 2-1 2-2.1 0-1.3-1.1-1.7-2.1-2-.9-.2-1.2-.4-1.2-.7 0-.4.3-.7.9-.7.5 0 .9.3 1 .8h1.3c-.1-1-.8-1.7-1.9-1.9v-.9zM1 15h4l3.5 1.3H13a1.5 1.5 0 0 1 0 3H9v1h4.3l6.6-3.6a1.6 1.6 0 0 1 2.1 2.3L15 23H8l-3-1.5H1V15z"/></svg>',
+    shop: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M1 2h3.3l1 2H22l-3.3 8.6a2 2 0 0 1-1.9 1.4H8.6l-.9 1.8V16H20v2H7a2 2 0 0 1-1.8-2.9l1.4-2.6L3 4H1V2zm6 17.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm10 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/></svg>',
+    leaders: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 2h12v2h4v3a5 5 0 0 1-4.6 5A6 6 0 0 1 13 15.9V19h4v3H7v-3h4v-3.1A6 6 0 0 1 6.6 12 5 5 0 0 1 2 7V4h4V2zm0 4H4v1a3 3 0 0 0 2 2.8V6zm14 0h-2v3.8A3 3 0 0 0 20 7V6z"/></svg>',
+    profile: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 12c5.5 0 10 2.5 10 5.5V22H2v-2.5C2 16.5 6.5 14 12 14z"/></svg>',
     shield: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5l-8-3z"/></svg>'
   };
   U.svg = SVG;
 
   // ---------- frame ----------
-  var NAV = [['earn', 'Earn', '<img src="images/moneybag.svg" alt="">'], ['shop', 'Shop', '<img src="images/gift-box.svg" alt="">'], ['leaders', 'Leaders', '<img src="images/trophy.svg" alt="">'],
-    ['profile', 'Profile', '<img src="images/avatar.svg" alt="">'], ['help', 'Help', SVG.help]];
+  var NAV = [['earn', 'Earn', SVG.earn], ['shop', 'Shop', SVG.shop], ['leaders', 'Leaders', SVG.leaders], ['profile', 'Profile', SVG.profile], ['help', 'Help', SVG.help]];
   U.home = location.pathname.match(/admin\.html$/) ? 'index.html' : '';
   U.frame = function (active) {
     var name = (CFG.SITE_NAME || 'CashBlitz'), a = name.slice(0, 4), b = name.slice(4);
@@ -66,7 +69,7 @@
     U.$('#ftr').innerHTML = '<a href="' + U.home + '#help/terms">Terms of Service</a> / <a href="' + U.home + '#help/privacy">Privacy Policy</a> / <a href="' + U.home + '#help/support">Contact</a><br>&copy; 2011 ' + U.esc(name) + '.com — Best viewed in Firefox 4 at 1024&times;768.' +
       (CB.isLive ? '' : '<br><b class="y">DEMO MODE</b> — data is saved in this browser only. <a href="#" id="reset-demo">Reset demo data</a>');
     U.$('#logout').onclick = function () { CB.api('logout').catch(function () {}).then(function () { CB.token(''); location.href = 'index.html'; }); };
-    U.$('#chattog').onclick = function (e) { e.preventDefault(); document.body.classList.toggle('chat-open'); };
+    U.$('#chattog').onclick = function (e) { e.preventDefault(); this.classList.toggle('on', document.body.classList.toggle('chat-open')); };
     U.$$('[data-auth]').forEach(function (x) { x.onclick = function (e) { e.preventDefault(); U.authModal(x.getAttribute('data-auth')); }; });
     var rd = U.$('#reset-demo'); if (rd) rd.onclick = function (e) { e.preventDefault(); if (confirm('Wipe all demo data and start fresh?')) { CB.resetDemo(); location.href = 'index.html'; } };
     U.$('#bell').onclick = toggleBell;

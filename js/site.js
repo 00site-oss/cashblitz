@@ -23,7 +23,7 @@
   function sect(icon, label, body) { return '<div class="sect"><label>' + (icon ? '<img src="images/' + icon + '.svg" alt="">' : '') + esc(label) + '</label><div class="panel">' + body + '</div></div>'; }
 
   function route() {
-    clearTimers(); U.closeModal(); document.body.classList.remove('chat-open');
+    clearTimers(); U.closeModal(); document.body.classList.remove('chat-open'); var ct = $('#chattog'); if (ct) ct.classList.remove('on');
     var parts = (location.hash || '#home').slice(1).split('/'), name = R[parts[0]] ? parts[0] : 'home';
     if (name === 'profile' && needLogin()) { location.hash = 'home'; return; }
     U.nav(name === 'wall' ? 'earn' : name);
