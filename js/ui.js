@@ -60,7 +60,7 @@
   U.home = location.pathname.match(/admin\.html$/) ? 'index.html' : '';
   U.frame = function (active) {
     var name = (CFG.SITE_NAME || 'CashBlitz'), a = name.slice(0, 4), b = name.slice(4);
-    U.$('#hdr').innerHTML = '<div class="topbar"><a class="logo" href="' + (U.home || '#home') + '"><img src="images/logo-coin.svg" alt=""><b>' + U.esc(a) + '<span>' + U.esc(b) + '</span></b></a>' +
+    U.$('#hdr').innerHTML = '<div class="topbar"><a class="logo" href="' + (U.home || '#home') + '" title="' + U.esc(name) + '"><img class="lg-full" src="images/logo.svg" alt="' + U.esc(name) + '"><img class="lg-icon" src="images/logo-icon.svg" alt="' + U.esc(name) + '"></a>' +
       '<nav class="icons">' + NAV.map(function (n) { return '<a href="' + U.home + '#' + n[0] + '" data-nav="' + n[0] + '">' + n[2] + n[1] + '</a>'; }).join('') +
       '<a href="#" class="chattoggle" id="chattog">' + SVG.chat + 'Chat</a>' + (U.me && U.me.role === 'admin' ? '<a href="admin.html" data-nav="admin">' + SVG.shield + 'Admin</a>' : '') + '</nav>' +
       '<div class="right only-user"><span id="tav"></span><a class="coins" href="' + U.home + '#shop" title="Balance"><img src="images/logo-coin.svg" alt=""><span data-u="balance">0</span></a>' +
