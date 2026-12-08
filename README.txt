@@ -6,10 +6,13 @@
 
 FILES
 -----
- index.html        The whole member site (GrindBux-style layout, one page):
-                     #home  #earn  #wall/ID  #shop  #leaders  #profile  #help
-                   + top icon bar, live earnings strip, notifications bell,
-                     right column with Chat / Rules / Support
+ index.html        The whole member site (classic 2011 3-column layout, one page):
+                     #home  #earn  #offerwalls  #surveys  #wall/ID  #shop (Cash Out)
+                     #leaders (Contests)  #profile (My Account)  #help
+                   Left: Member Navigation, Daily Faucet, Top 10 Earners, Recent Cashouts
+                   Right: Live Shoutbox, Live Offers Completed
+                   Home: banner, offerwall cards, Daily Bonus Poll (Settings → poll*)
+                   Phones: columns stack, bottom icon bar
  admin.html        Admin panel (Overview, Users, Withdrawals, Offerwalls,
                      Postback Log, Promo Codes, Rewards & Stock, Leaderboard,
                      Chat, Tickets, Settings, Admin Logs)

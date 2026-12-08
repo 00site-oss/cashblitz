@@ -13,6 +13,7 @@ var CB_SCHEMA = {
   PromoCodes: ['id', 'coins', 'maxUses', 'uses', 'expires', 'active', 'note'],
   Chat: ['id', 'username', 'message', 'date'],
   Tickets: ['id', 'name', 'email', 'subject', 'message', 'status', 'date'],
+  PollVotes: ['id', 'userId', 'poll', 'choice', 'date'],
   Settings: ['id', 'value', 'description'],
   AdminLogs: ['id', 'date', 'admin', 'action', 'details'],
   Postbacks: ['id', 'date', 'wall', 'txid', 'username', 'amount', 'revenue', 'status', 'result', 'params'],
@@ -33,6 +34,9 @@ var CB_DEFAULT_SETTINGS = [
   ['lbDaily', '2000,1000,500', 'Daily leaderboard prizes in coins (1st,2nd,...)'],
   ['lbWeekly', '10000,5000,2500,1000,500', 'Weekly leaderboard prizes in coins'],
   ['lbMonthly', '', 'Monthly leaderboard prizes in coins (blank = off)'],
+  ['pollQuestion', 'What do you like to earn with most?', 'Daily Bonus Poll question (members can vote once per day)'],
+  ['pollOptions', 'Surveys,Games,Apps,Videos', 'Poll answers, comma separated'],
+  ['pollCoins', '2', 'Bonus coins for voting in the daily poll (0 = none)'],
   ['demoMode', 'false', 'true = the built-in Demo Offerwall can credit coins (testing only)'],
   ['announcement', 'Welcome to CashBlitz! Use promo code WELCOME for free coins.', 'Banner on the Earn page'],
   ['siteUrl', '', 'Public URL of your site (for referral links)'],
@@ -238,6 +242,22 @@ function CB_Core(store, env) {
     return { token: makeSession(u), user: pub(u) };
   };
   A.logout = function (p) { if (p.token && byId('Sessions', p.token)) store.remove('Sessions', p.token); return true; };
+  function pollKey() { return 'P' + dayStart(now()) + ':' + env.hash(S('pollQuestion')).slice(0, 8); }
+  A.poll = function (p) {
+    var u = null; try { u = p.token ? auth(p) : null; } catch (e) {}
+    var key = pollKey(), opts = str(S('pollOptions')).split(',').map(function (o) { return o.trim(); }).filter(Boolean), counts = opts.map(function () { return 0; }), mine = null, total = 0;
+    store.all('PollVotes').forEach(function (v) { if (str(v.poll) === key) { var c = num(v.choice); if (counts[c] != null) { counts[c]++; total++; } if (u && str(v.userId) === str(u.id)) mine = c; } });
+    return { question: S('pollQuestion'), coins: num(S('pollCoins')), voted: mine, total: total,
+      options: opts.map(function (o, i) { return { label: o, votes: counts[i], pct: total ? Math.round(counts[i] / total * 100) : 0 }; }) };
+  };
+  A.pollVote = function (p) {
+    var u = auth(p), key = pollKey(), opts = str(S('pollOptions')).split(',').filter(function (o) { return o.trim(); }), c = Math.floor(num(p.choice));
+    if (c < 0 || c >= opts.length) fail('Pick an answer first.');
+    if (byId('PollVotes', u.id + ':' + key)) fail('You already voted today. Come back tomorrow!');
+    store.insert('PollVotes', { id: u.id + ':' + key, userId: u.id, poll: key, choice: c, date: now() });
+    if (num(S('pollCoins')) > 0) credit(u, 'bonus', 'Daily Bonus Poll', num(S('pollCoins')), key);
+    var r = A.poll(p); r.user = pub(byId('Users', u.id)); return r;
+  };
   A.contact = function (p) {
     var name = str(p.name).trim(), email = str(p.email).trim(), msg = str(p.message).trim();
     if (!name || !/@/.test(email) || msg.length < 5) fail('Please fill in your name, a valid email and a message.');
