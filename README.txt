@@ -122,6 +122,10 @@ FILES
 
 GIFT CARDS FROM CRYPTOREFILLS (automatic, real cards)
 ----------------------------------------------------
+ MEMBERS see the full live Cryptorefills catalog on Cashout (search + categories, real
+ brands, real amounts, out-of-stock hidden). Settings: crCatalog (true/false), crCountries
+ (US), crMinUsd / crMaxUsd (5 / 100), crFeePercent (0). Requests land in Admin >
+ Withdrawals > Pending with a "Buy card" button (see below).
  Settings: crPartnerId (your Partner ID, already filled in: 2ijtHjUqZT), crCoin (LTC),
  crNetwork (Mainnet). Built-in products: amazon = Amazon.com, steam = Steam, roblox = Roblox,
  visa = Rewarble VISA USD (all US). For other rewards set "Cryptorefills product name" and

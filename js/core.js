@@ -7,7 +7,7 @@ var CB_SCHEMA = {
   Users: ['id', 'username', 'email', 'passHash', 'salt', 'role', 'balance', 'lifetime', 'referrer', 'status', 'joined', 'lastLogin', 'lastFaucet', 'note', 'refCode', 'hideLevel', 'levelOverride'],
   Sessions: ['id', 'userId', 'expires', 'scope'],
   Transactions: ['id', 'userId', 'username', 'type', 'description', 'amount', 'status', 'date', 'ref'],
-  Withdrawals: ['id', 'userId', 'username', 'reward', 'rewardName', 'coins', 'usd', 'fee', 'address', 'status', 'requested', 'processed', 'note', 'payoutId', 'txHash', 'currency', 'cryptoAmount', 'giftOrder'],
+  Withdrawals: ['id', 'userId', 'username', 'reward', 'rewardName', 'coins', 'usd', 'fee', 'address', 'status', 'requested', 'processed', 'note', 'payoutId', 'txHash', 'currency', 'cryptoAmount', 'giftOrder', 'crBrand', 'crCountry'],
   Rewards: ['id', 'name', 'category', 'minCoins', 'feeCoins', 'denoms', 'field', 'color', 'active', 'sort', 'logo', 'payCurrency', 'crBrand', 'crCountry'],
   GiftCards: ['id', 'reward', 'coins', 'code', 'status', 'assignedTo', 'date'],
   PromoCodes: ['id', 'coins', 'maxUses', 'uses', 'expires', 'active', 'note'],
@@ -49,6 +49,11 @@ var CB_DEFAULT_SETTINGS = [
   ['nowSandbox', 'false', 'true = use the NOWPayments sandbox (test) server'],
   ['crPartnerId', '2ijtHjUqZT', 'Cryptorefills Partner ID (gift cards bought automatically; blank = off)'],
   ['crCoin', 'LTC', 'Coin you pay Cryptorefills with (LTC, BTC, USDT, USDC, DOGE, SOL...)'],
+  ['crCatalog', 'true', 'true = members can pick ANY gift card from the live Cryptorefills catalog'],
+  ['crCountries', 'US', 'Countries offered in the gift card catalog (comma list, USD cards only: US)'],
+  ['crMinUsd', '5', 'Smallest catalog gift card members can request ($)'],
+  ['crMaxUsd', '100', 'Largest catalog gift card members can request ($)'],
+  ['crFeePercent', '0', 'Extra % in points charged on catalog gift cards (covers network fees)'],
   ['crNetwork', 'Mainnet', 'Network for that coin (LTC/BTC/DOGE: Mainnet, USDT: Tron / Solana / Polygon (Matic)...)'],
   ['demoMode', 'false', 'true = the built-in Demo Offerwall can credit coins (testing only)'],
   ['announcement', 'Welcome to CashBlitz! Use promo code WELCOME for free coins.', 'Banner on the Earn page'],
@@ -198,7 +203,7 @@ function CB_Core(store, env) {
       address: str(w.address), status: str(w.status), requested: num(w.requested), processed: num(w.processed), note: str(w.note),
       payoutId: str(w.payoutId), txHash: str(w.txHash), currency: str(w.currency), cryptoAmount: str(w.cryptoAmount) };
     if (!forUser) { var rw = byId('Rewards', w.reward), cur = rw ? payCur(rw) : ''; o.cryptoCur = cur; o.canSend = !!cur && adminCanSend();
-      o.crBrand = rw && S('crPartnerId') ? crOf(rw)[0] : ''; var go = giftOf(w); o.giftOrder = go ? { id: go.id, wallet: go.wallet, amount: go.amount, coin: go.coin, network: go.network, state: go.state || '' } : null;
+      o.crBrand = str(w.reward) === 'cryptorefills' ? str(w.crBrand) : rw && S('crPartnerId') ? crOf(rw)[0] : ''; var go = giftOf(w); o.giftOrder = go ? { id: go.id, wallet: go.wallet, amount: go.amount, coin: go.coin, network: go.network, state: go.state || '' } : null;
       var u = byId('Users', w.userId); o.userStatus = u ? str(u.status) : '?'; o.userLifetime = u ? r2(u.lifetime) : 0; o.userBalance = u ? r2(u.balance) : 0; }
     return o;
   }
@@ -428,8 +433,30 @@ function CB_Core(store, env) {
     var wds = store.all('Withdrawals').filter(function (w) { return str(w.userId) === str(u.id); });
     var dash = { pendingUsd: r2(wds.filter(function (w) { return ['Pending', 'Processing'].indexOf(str(w.status)) >= 0; }).reduce(function (a, w) { return a + num(w.usd); }, 0)),
       paidUsd: r2(wds.filter(function (w) { return str(w.status) === 'Paid'; }).reduce(function (a, w) { return a + num(w.usd); }, 0)) };
-    return { user: pub(u), dash: dash, instant: { on: payoutsOn(), level: num(S('instantCryptoLevel')), maxUsd: num(S('instantCryptoMaxUsd')) }, announcement: S('announcement'), coinsPerDollar: cpd(), faucetMinutes: num(S('faucetMinutes')), referralPercent: num(S('referralPercent')), siteUrl: S('siteUrl'), now: now() };
+    return { user: pub(u), dash: dash, instant: { on: payoutsOn(), level: num(S('instantCryptoLevel')), maxUsd: num(S('instantCryptoMaxUsd')) }, announcement: S('announcement'), coinsPerDollar: cpd(), faucetMinutes: num(S('faucetMinutes')), referralPercent: num(S('referralPercent')), siteUrl: S('siteUrl'), now: now(), giftCatalog: catalogInfo() };
   };
+  function catalogInfo() {
+    return S('crCatalog') === 'true' && S('crPartnerId') ? { on: true, partnerId: S('crPartnerId'), countries: S('crCountries').split(',').map(function (c) { return c.trim().toUpperCase(); }).filter(Boolean),
+      minUsd: num(S('crMinUsd')) || 5, maxUsd: num(S('crMaxUsd')) || 100, feePct: num(S('crFeePercent')), coin: S('crCoin') || 'LTC' } : { on: false };
+  }
+  /* A member requests any card from the live Cryptorefills catalog. The admin buys it with "Buy card". */
+  function withdrawCatalog(u, p) {
+    var c = catalogInfo();
+    if (!c.on) fail('Gift cards are not available right now.');
+    var brand = str(p.brand).trim().slice(0, 80), country = str(p.country).trim().toUpperCase(), value = r2(p.usd);
+    if (!brand) fail('Pick a gift card.');
+    if (c.countries.indexOf(country) < 0) fail('That country is not offered.');
+    if (!(value >= c.minUsd) || value > c.maxUsd) fail('Gift cards from $' + c.minUsd + ' to $' + c.maxUsd + '.');
+    var base = r2(value * cpd()), fee = r2(base * c.feePct / 100), coins = r2(base + fee);
+    if (coins > r2(u.balance)) fail('You need ' + coins + ' points' + (fee ? ' (including the ' + fee + ' point fee)' : '') + '.');
+    var w = { id: newId('W'), userId: u.id, username: u.username, reward: 'cryptorefills', rewardName: brand + ' Gift Card ($' + value + ')', coins: coins, usd: usd(base), fee: fee,
+      address: str(u.email), status: 'Pending', requested: now(), processed: '', note: 'Your card will be emailed to ' + str(u.email) + ' and shown here.', crBrand: brand, crCountry: country };
+    store.insert('Withdrawals', w);
+    store.insert('Transactions', { id: newId('T'), userId: u.id, username: u.username, type: 'withdraw', description: 'Withdraw — ' + w.rewardName, amount: -coins, status: 'Pending', date: now(), ref: w.id });
+    var nb = r2(num(u.balance) - coins); store.update('Users', u.id, { balance: nb }); u.balance = nb;
+    log('system', 'Gift card requested', u.username + ' ' + w.rewardName);
+    return { withdrawal: wdView(w, true), user: pub(u), instant: false, processing: false, instantMsg: '' };
+  }
   A.faucet = function (p) {
     var u = auth(p), t = now(), wait = num(u.lastFaucet) + num(S('faucetMinutes')) * MIN - t;
     if (num(u.lastFaucet) && wait > 0) fail('The faucet refills in ' + Math.ceil(wait / MIN) + ' min.');
@@ -479,6 +506,7 @@ function CB_Core(store, env) {
   A.syncMyPayouts = function (p) { var u = auth(p); syncPayouts(u.id); return A.myWithdrawals(p); };
   A.myWithdrawals = function (p) { var u = auth(p); return newest(store.all('Withdrawals').filter(function (x) { return str(x.userId) === str(u.id); }), 'requested').map(function (w) { return wdView(w, true); }); };
   A.withdraw = function (p) {
+    if (str(p.reward) === 'cryptorefills') return withdrawCatalog(auth(p), p);
     var u = auth(p), rw = byId('Rewards', p.reward);
     if (!rw || str(rw.active) !== 'true') fail('Please choose a reward.');
     var r = rewardView(rw), coins = r2(p.coins), address = str(p.address).trim();
@@ -875,7 +903,7 @@ function CB_Core(store, env) {
     if (!w) fail('Request not found.');
     if (str(w.status) !== 'Pending') fail('Only Pending withdrawals can be bought (this one is ' + str(w.status) + ').');
     if (!S('crPartnerId')) fail('Set your Cryptorefills Partner ID in Settings (crPartnerId).');
-    var rw = byId('Rewards', w.reward), cr = rw ? crOf(rw) : ['', ''];
+    var rw = byId('Rewards', w.reward), cr = str(w.reward) === 'cryptorefills' ? [str(w.crBrand), str(w.crCountry) || 'US'] : rw ? crOf(rw) : ['', ''];
     if (!cr[0]) fail('This reward has no Cryptorefills product. Set it in Rewards & Stock (Cryptorefills product name), or use Mark paid.');
     var u = byId('Users', w.userId), email = /@/.test(str(w.address)) ? str(w.address).trim() : str(u && u.email);
     if (!/@/.test(email)) fail('The member has no email address to deliver the card to.');
