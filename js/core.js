@@ -222,6 +222,19 @@ function CB_Core(store, env) {
     return j;
   }
   function npToken() { return str(npCall('POST', '/auth', { email: secret('NOW_EMAIL'), password: secret('NOW_PASSWORD') }).token); }
+  /* Address formats we can recognise locally. A well-formed address is never blocked just because
+     the NOWPayments validate call errored (it can fail for account/auth reasons, not only bad addresses). */
+  var ADDR_RE = { ltc: /^(ltc1[ac-hj-np-z02-9]{20,90}|[LM3][a-km-zA-HJ-NP-Z1-9]{25,40})$/, btc: /^(bc1[ac-hj-np-z02-9]{20,90}|[13][a-km-zA-HJ-NP-Z1-9]{25,40})$/,
+    doge: /^[DA9][a-km-zA-HJ-NP-Z1-9]{25,40}$/, sol: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/, eth: /^0x[0-9a-fA-F]{40}$/, trx: /^T[1-9A-HJ-NP-Za-km-z]{33}$/ };
+  function checkAddress(address, cur) {
+    var re = ADDR_RE[cur], looksOk = re ? re.test(address) : null;
+    if (looksOk === false) fail('That doesn\'t look like a valid ' + cur.toUpperCase() + ' address: ' + address);
+    try { npCall('POST', '/payout/validate-address', { address: address, currency: cur, extra_id: null }); }
+    catch (e) {
+      log('system', 'Address check warning', cur + ' ' + address + ': ' + e.message);
+      if (!looksOk && e.status === 400) fail('NOWPayments rejected this ' + cur.toUpperCase() + ' address (' + e.message + ').');
+    }
+  }
   function instantCheck(u, r, usdValue) {
     if (!payoutsOn() || !payCur(r)) return 'off';
     if (str(u.status) !== 'active') return 'Account under review — manual payout.';
@@ -454,8 +467,7 @@ function CB_Core(store, env) {
       address: address.slice(0, 300), status: 'Pending', requested: now(), processed: '', note: '' };
     var cur = payCur(r), instant = cur ? instantCheck(u, r, w.usd) : 'off';
     if (instant === 'ok' && S('payoutProvider') === 'nowpayments') {
-      try { npCall('POST', '/payout/validate-address', { address: address, currency: cur }); }
-      catch (e) { if (e.status && e.status < 500) fail('That doesn\'t look like a valid ' + cur.toUpperCase() + ' address.'); }
+      checkAddress(address, cur);
     }
     var card = null;
     if (S('autoGiftCards') === 'true' && str(u.status) === 'active') card = store.all('GiftCards').filter(function (g) { return str(g.status) === 'Available' && str(g.reward) === r.id && r2(g.coins) === value; })[0];
@@ -779,8 +791,7 @@ function CB_Core(store, env) {
     if (!address) fail('This request has no wallet address.');
     var demo = S('payoutProvider') === 'demo';
     if (!demo) {
-      try { npCall('POST', '/payout/validate-address', { address: address, currency: cur }); }
-      catch (e) { if (e.status && e.status < 500) fail('NOWPayments says this is not a valid ' + cur.toUpperCase() + ' address: ' + address); }
+      checkAddress(address, cur);
     }
     var view = { id: str(w.id), usd: num(w.usd), address: address };
     var sent;
