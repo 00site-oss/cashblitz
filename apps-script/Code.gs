@@ -241,11 +241,21 @@ function CB_Core(store, env) {
     if (r.status >= 300) {
       var raw = str(r.body).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
       var er = new Error('NOWPayments ' + method.toUpperCase() + ' ' + path.split('?')[0] + ' (' + (S('nowSandbox') === 'true' ? 'sandbox' : 'live') + ' server) failed: HTTP ' + r.status + (j.message ? ' — ' + j.message : raw ? ' — ' + raw : ''));
+      if (r.status === 429) er.message += '. NOWPayments has paused logins for a while after too many attempts — wait 15-30 minutes, then try once.';
       er.status = r.status; throw er;
     }
     return j;
   }
-  function npToken() { return str(npCall('POST', '/auth', { email: secret('NOW_EMAIL'), password: secret('NOW_PASSWORD') }).token); }
+  /* NOWPayments login tokens last 5 minutes; reuse one for 4 minutes so we don't hit their /auth rate limit. */
+  var jwtMem = null;
+  function npToken() {
+    if (jwtMem && now() - jwtMem.at < 4 * 60000) return jwtMem.t;
+    var c = env.secret ? str(env.secret('NOW_JWT')).split('|') : [];
+    if (c.length === 2 && now() - num(c[0]) < 4 * 60000 && c[1]) { jwtMem = { at: num(c[0]), t: c[1] }; return c[1]; }
+    var t = str(npCall('POST', '/auth', { email: secret('NOW_EMAIL'), password: secret('NOW_PASSWORD') }).token);
+    jwtMem = { at: now(), t: t }; if (env.secret && t) env.secret('NOW_JWT', now() + '|' + t);
+    return t;
+  }
   /* Address formats we can recognise locally. A well-formed address is never blocked just because
      the NOWPayments validate call errored (it can fail for account/auth reasons, not only bad addresses). */
   var ADDR_RE = { ltc: /^(ltc1[ac-hj-np-z02-9]{20,90}|[LM3][a-km-zA-HJ-NP-Z1-9]{25,40})$/, btc: /^(bc1[ac-hj-np-z02-9]{20,90}|[13][a-km-zA-HJ-NP-Z1-9]{25,40})$/,
@@ -800,6 +810,7 @@ function CB_Core(store, env) {
     var map = { apiKey: 'NOW_API_KEY', email: 'NOW_EMAIL', password: 'NOW_PASSWORD', twofa: 'NOW_2FA_SECRET' }, saved = [];
     Object.keys(map).forEach(function (k) { if (p[k] != null && str(p[k]).trim() !== '') { env.secret(map[k], str(p[k]).trim()); saved.push(k); } });
     (p.clear || []).forEach(function (k) { if (map[k]) { env.secret(map[k], ''); saved.push(k + ' cleared'); } });
+    env.secret('NOW_JWT', ''); jwtMem = null;
     log(a.username, 'Payout keys updated', saved.join(', ') || 'nothing');
     return A.adminPayoutStatus(p);
   };
