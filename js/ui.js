@@ -160,7 +160,7 @@
     var f = U.$('#shoutf'); if (f) f.onsubmit = function (e) { e.preventDefault(); var i = U.$('input', f); if (!i.value.trim()) return; CB.api('chatSend', { message: i.value }).then(function (l) { i.value = ''; drawChat(l, true); }).catch(U.err); };
     chatIds = ''; loadChat(true);
     if (chatTimer) clearInterval(chatTimer);
-    chatTimer = setInterval(function () { if (!document.hidden && U.$('#shout')) loadChat(); }, 15000);
+    chatTimer = setInterval(function () { if (!document.hidden && U.$('#shout')) loadChat(); }, 30000);
   };
   function loadChat(force) { CB.api('chatList').then(function (l) { drawChat(l, force); }).catch(function () {}); }
   function drawChat(l, force) {

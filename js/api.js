@@ -137,8 +137,10 @@
     var body = {}; for (var k in params) body[k] = params[k];
     body.action = action; body.token = CB.token();
     if (CB.isLive) {
-      return fetch(CFG.API_URL, { method: 'POST', body: JSON.stringify(body), redirect: 'follow' })
-        .catch(function () { throw new Error('Cannot reach the Google Sheets backend. Open your Apps Script /exec URL in a browser to check it is deployed for Anyone.'); })
+      var send = function () { return fetch(CFG.API_URL, { method: 'POST', body: JSON.stringify(body), redirect: 'follow' }); };
+      return send()
+        .catch(function () { return new Promise(function (ok) { setTimeout(ok, 1500); }).then(send); })
+        .catch(function () { throw new Error('Cannot reach the Google Sheets backend. If you just opened the /exec URL and Google showed an "unusual traffic" check, solve it there and reload. Otherwise make sure the Apps Script is deployed with Access: Anyone.'); })
         .then(function (r) { return r.text(); })
         .then(function (t) { try { return JSON.parse(t); } catch (e) { throw new Error('Google Sheets backend did not answer with data. Check the Apps Script deployment (Execute as: Me, Access: Anyone) and deploy a New version.'); } })
         .then(function (res) { if (!res.ok) throw new Error(res.error || 'Server error'); return res.data; });

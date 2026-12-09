@@ -154,7 +154,7 @@
       memPage('offerwalls', box(esc(w.name), (w.embed ? '<iframe class="wallframe" src="' + esc(w.url) + '" title="' + esc(w.name) + '"></iframe>' : '<div class="bb" style="text-align:center"><p>This offer wall opens in its own tab.</p><a class="btn btn-g btn-lg" target="_blank" rel="noopener" href="' + esc(w.url) + '">Open ' + esc(w.name) + '</a></div>'),
         '<span class="inl"><a class="btn btn-k btn-xs" href="#offerwalls">&larr; All</a><a class="btn btn-b btn-xs" target="_blank" rel="noopener" href="' + esc(w.url) + '">New tab</a></span>') +
         '<p class="muted">Points are added when the network confirms your completion — usually instantly, some offers take up to 24h.</p>');
-      timers.push(setInterval(U.refreshMe, 20000));
+      timers.push(setInterval(function () { if (!document.hidden) U.refreshMe(); }, 45000));
     }).catch(fail);
   };
   R.checkin = function () {
@@ -211,7 +211,7 @@
     if (needLogin('Cashout / Withdraw')) return;
     Promise.all([U.refreshMe(), api('rewards'), api('myWithdrawals')]).then(function (res) {
       var u = me = res[0], rewards = res[1], w = res[2];
-      if (w.some(function (x) { return x.status === 'Processing'; })) timers.push(setInterval(function () { api('syncMyPayouts').then(function (l) { if (!l.some(function (x) { return x.status === 'Processing'; })) R.cashout(); }).catch(function () {}); }, 20000));
+      if (w.some(function (x) { return x.status === 'Processing'; })) timers.push(setInterval(function () { api('syncMyPayouts').then(function (l) { if (!l.some(function (x) { return x.status === 'Processing'; })) R.cashout(); }).catch(function () {}); }, 45000));
       var html = '<div class="box"><div class="bb"><div class="dstats"><div class="dstat big"><span>Available Balance</span><b>' + U.usd(u.balance) + '</b></div><div class="dstat"><span>Points</span><b>' + U.c(u.balance) + '</b></div>' +
         '<div class="dstat"><span>Pending</span><b>' + w.filter(function (x) { return x.status === 'Pending' || x.status === 'Processing'; }).length + '</b></div><div class="dstat"><span>Paid</span><b>' + w.filter(function (x) { return x.status === 'Paid'; }).length + '</b></div></div></div></div>';
       RCAT.forEach(function (c) {
@@ -282,7 +282,7 @@
     memPage('forum', box('Forums &amp; Chat', (me ? '<form class="inl bb" id="ff"><input type="text" maxlength="200" placeholder="Share a tip, ask a question..." style="flex:1"><button class="btn btn-g" type="submit">Post</button></form>' : '<p class="bb muted">Log in to post. Be friendly — no begging, spam or referral links.</p>') + '<div id="fbox"><p class="muted pad">Loading...</p></div>'));
     var f = $('#ff'); if (f) f.onsubmit = function (e) { e.preventDefault(); var i = $('input', f); if (!i.value.trim()) return; api('chatSend', { message: i.value }).then(function (l) { i.value = ''; draw(l); }).catch(U.err); };
     api('chatList').then(draw).catch(fail);
-    timers.push(setInterval(function () { if (!document.hidden) api('chatList').then(draw).catch(function () {}); }, 15000));
+    timers.push(setInterval(function () { if (!document.hidden) api('chatList').then(draw).catch(function () {}); }, 30000));
   };
 
   // =============== ACCOUNT ===============
