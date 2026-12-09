@@ -238,7 +238,11 @@ function CB_Core(store, env) {
     var base = S('nowSandbox') === 'true' ? 'https://api-sandbox.nowpayments.io/v1' : 'https://api.nowpayments.io/v1';
     var r = env.http({ method: method, url: base + path, headers: h, body: body ? JSON.stringify(body) : null }), j;
     try { j = JSON.parse(r.body); } catch (e) { j = { message: str(r.body).slice(0, 200) }; }
-    if (r.status >= 300) { var er = new Error('NOWPayments: ' + (j.message || ('HTTP ' + r.status))); er.status = r.status; throw er; }
+    if (r.status >= 300) {
+      var raw = str(r.body).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+      var er = new Error('NOWPayments ' + method.toUpperCase() + ' ' + path.split('?')[0] + ' (' + (S('nowSandbox') === 'true' ? 'sandbox' : 'live') + ' server) failed: HTTP ' + r.status + (j.message ? ' — ' + j.message : raw ? ' — ' + raw : ''));
+      er.status = r.status; throw er;
+    }
     return j;
   }
   function npToken() { return str(npCall('POST', '/auth', { email: secret('NOW_EMAIL'), password: secret('NOW_PASSWORD') }).token); }
@@ -764,9 +768,18 @@ function CB_Core(store, env) {
     auth(p, true);
     var o = { provider: S('payoutProvider'), on: payoutsOn(), sandbox: S('nowSandbox') === 'true',
       keys: { apiKey: !!secret('NOW_API_KEY'), email: !!secret('NOW_EMAIL'), password: !!secret('NOW_PASSWORD'), twofa: !!secret('NOW_2FA_SECRET') }, canHttp: !!env.http, balance: null, error: '' };
-    if (p.check && S('payoutProvider') === 'nowpayments') {
-      try { o.balance = npCall('GET', '/balance', null, npToken()); } catch (e) { o.error = e.message; }
-    }
+    if (p.check && npReady()) {
+      /* Step-by-step diagnostics so the admin can see exactly what fails. */
+      o.steps = [];
+      var step = function (name, fn) { try { var v = fn(); o.steps.push({ name: name, ok: true, info: v || 'OK' }); return true; } catch (e) { o.steps.push({ name: name, ok: false, info: e.message }); if (!o.error) o.error = e.message; return false; } };
+      var jwt = '';
+      step('API server reachable (GET /status)', function () { return str(npCall('GET', '/status').message || 'OK'); }) &&
+      step('API key accepted (GET /balance)', function () { o.balance = npCall('GET', '/balance'); return Object.keys(o.balance || {}).length + ' coin(s) in balance'; });
+      step('Email + password login (POST /auth)', function () { jwt = npToken(); if (!jwt) throw new Error('No token returned.'); return 'Logged in'; });
+      step('LTC price lookup (GET /estimate)', function () { return '$1 = ' + str(npCall('GET', '/estimate?amount=1&currency_from=usd&currency_to=ltc').estimated_amount) + ' LTC'; });
+      step('LTC minimum payout (GET /payout-withdrawal/min-amount/ltc)', function () { return str(npCall('GET', '/payout-withdrawal/min-amount/ltc').result) + ' LTC minimum'; });
+      o.steps.push({ name: '2FA secret saved', ok: !!secret('NOW_2FA_SECRET'), info: secret('NOW_2FA_SECRET') ? 'Payouts are verified automatically' : 'Not saved — each payout must be verified in the NOWPayments dashboard' });
+    } else if (p.check) o.error = 'Save your API key, email and password below first.';
     return o;
   };
   A.adminSavePayoutKeys = function (p) {
