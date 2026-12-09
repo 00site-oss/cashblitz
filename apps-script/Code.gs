@@ -218,7 +218,8 @@ function CB_Core(store, env) {
     var o = { id: str(w.id), username: str(w.username), userId: str(w.userId), reward: str(w.reward), rewardName: str(w.rewardName), coins: r2(w.coins), usd: r2(w.usd), fee: r2(w.fee),
       address: str(w.address), status: str(w.status), requested: num(w.requested), processed: num(w.processed), note: str(w.note),
       payoutId: str(w.payoutId), txHash: str(w.txHash), currency: str(w.currency), cryptoAmount: str(w.cryptoAmount) };
-    if (!forUser) { var u = byId('Users', w.userId); o.userStatus = u ? str(u.status) : '?'; o.userLifetime = u ? r2(u.lifetime) : 0; o.userBalance = u ? r2(u.balance) : 0; }
+    if (!forUser) { var rw = byId('Rewards', w.reward), cur = rw ? payCur(rw) : ''; o.cryptoCur = cur; o.canSend = !!cur && adminCanSend();
+      var u = byId('Users', w.userId); o.userStatus = u ? str(u.status) : '?'; o.userLifetime = u ? r2(u.lifetime) : 0; o.userBalance = u ? r2(u.balance) : 0; }
     return o;
   }
   function chatView(c) { var u = findUser(c.username); return { id: str(c.id), username: str(c.username), message: str(c.message), date: num(c.date), level: u && str(u.hideLevel) !== 'true' ? userLevel(u) : 0, admin: !!u && str(u.role) === 'admin' }; }
@@ -227,11 +228,10 @@ function CB_Core(store, env) {
   var KNOWN_COINS = { btc: 1, ltc: 1, doge: 1, sol: 1, eth: 1, trx: 1, bch: 1, xrp: 1, usdttrc20: 1, usdterc20: 1, usdc: 1, bnbbsc: 1, ton: 1 };
   function payCur(r) { var c = lc(r.payCurrency).trim(); if (c) return c; return str(r.category) === 'crypto' && KNOWN_COINS[lc(r.id)] ? lc(r.id) : ''; }
   function secret(k) { return env.secret ? str(env.secret(k)) : ''; }
-  function payoutsOn() {
-    var p = S('payoutProvider');
-    if (p === 'demo') return true;
-    return p === 'nowpayments' && !!env.http && !!(secret('NOW_API_KEY') && secret('NOW_EMAIL') && secret('NOW_PASSWORD'));
-  }
+  function npReady() { return !!env.http && !!(secret('NOW_API_KEY') && secret('NOW_EMAIL') && secret('NOW_PASSWORD')); }
+  /* payoutsOn = members get automatic instant payouts. Admin "Pay" can send even when this is off. */
+  function payoutsOn() { var p = S('payoutProvider'); return p === 'demo' || (p === 'nowpayments' && npReady()); }
+  function adminCanSend() { return S('payoutProvider') === 'demo' || npReady(); }
   function npCall(method, path, body, jwt) {
     var h = { 'x-api-key': secret('NOW_API_KEY') };
     if (jwt) h.Authorization = 'Bearer ' + jwt;
@@ -284,7 +284,7 @@ function CB_Core(store, env) {
     list.forEach(function (w) {
       try {
         if (str(w.payoutId).indexOf('DEMO-') === 0) { setWithdrawStatus(w, 'Paid', { txHash: env.hash(str(w.id) + ':' + now()) }); changed++; return; }
-        if (!payoutsOn()) return;
+        if (!npReady()) return;
         jwt = jwt || npToken();
         var r = npCall('GET', '/payout/' + encodeURIComponent(str(w.payoutId)), null, jwt);
         var items = r.withdrawals || (Array.isArray(r) ? r : [r]), it = items[0] || {};
@@ -777,6 +777,37 @@ function CB_Core(store, env) {
     (p.clear || []).forEach(function (k) { if (map[k]) { env.secret(map[k], ''); saved.push(k + ' cleared'); } });
     log(a.username, 'Payout keys updated', saved.join(', ') || 'nothing');
     return A.adminPayoutStatus(p);
+  };
+  /* Admin "Pay" for a crypto withdrawal: sends it from the NOWPayments balance to the member's wallet. */
+  A.adminSendCrypto = function (p) {
+    var a = auth(p, true), w = byId('Withdrawals', p.id);
+    if (!w) fail('Request not found.');
+    if (str(w.status) !== 'Pending') fail('Only Pending withdrawals can be sent (this one is ' + str(w.status) + ').');
+    var rw = byId('Rewards', w.reward), cur = rw ? payCur(rw) : '';
+    if (!cur) fail('This reward is not a crypto coin. Set "payCurrency" on the reward (e.g. ltc) or mark it paid by hand.');
+    if (!adminCanSend()) fail('NOWPayments is not set up. Open Crypto Payouts and save your API key, email and password first.');
+    var address = str(w.address).trim();
+    if (!address) fail('This request has no wallet address.');
+    var demo = S('payoutProvider') === 'demo';
+    if (!demo) {
+      try { npCall('POST', '/payout/validate-address', { address: address, currency: cur }); }
+      catch (e) { if (e.status && e.status < 500) fail('NOWPayments says this is not a valid ' + cur.toUpperCase() + ' address: ' + address); }
+    }
+    var view = { id: str(w.id), usd: num(w.usd), address: address };
+    var sent;
+    try { sent = sendCrypto(view, cur); }
+    catch (e) { log(a.username, 'Crypto send failed', str(w.id) + ' ' + str(w.username) + ': ' + e.message); fail(e.message + (/whitelist|ip/i.test(e.message) ? ' — your server IP is not whitelisted at NOWPayments (see README).' : '')); }
+    var patch = { payoutId: sent.payoutId, currency: sent.currency, cryptoAmount: sent.cryptoAmount, address: address,
+      note: sent.verifyError ? 'Sending — waiting for 2FA verification.' : 'Sent by admin — transaction hash appears shortly.' };
+    setWithdrawStatus(w, 'Processing', patch);
+    log(a.username, 'Crypto sent', str(w.username) + ' $' + num(w.usd) + ' ' + cur.toUpperCase() + (sent.cryptoAmount ? ' (' + sent.cryptoAmount + ')' : '') + ' payout ' + sent.payoutId + (sent.verifyError ? ' — ' + sent.verifyError : ''));
+    if (demo) syncPayouts(w.userId); else { try { syncPayouts(w.userId); } catch (e) {} }
+    var fresh = byId('Withdrawals', w.id);
+    if (str(fresh.status) === 'Paid') {
+      var u = byId('Users', w.userId);
+      try { if (u) env.sendMail(str(u.email), S('siteName') + ' withdrawal sent', 'Hi ' + u.username + ',\n\nYour ' + str(w.rewardName) + ' withdrawal was sent.\nTransaction: ' + str(fresh.txHash) + '\n\n— ' + S('siteName')); } catch (e) {}
+    }
+    return { withdrawal: wdView(fresh), verifyError: sent.verifyError || '' };
   };
   A.adminSyncPayouts = function (p) { var a = auth(p, true), n = syncPayouts(); log(a.username, 'Payouts synced', n + ' updated'); return { updated: n }; };
   A.adminLogs = function (p) { auth(p, true); return newest(store.all('AdminLogs')).slice(0, 300).map(function (l) { return { date: num(l.date), admin: str(l.admin), action: str(l.action), details: str(l.details) }; }); };

@@ -120,6 +120,25 @@ FILES
    are just text labels — no logos are included. Only offer what you can
    actually buy and deliver.
 
+ADMIN "PAY" FOR CRYPTO (NOWPayments)
+-----------------------------------
+ When a member requests LTC (or BTC, DOGE, SOL...) it waits in Admin > Withdrawals > Pending.
+ Press "Pay LTC": the site sends the coins from your NOWPayments balance to the member's
+ wallet, the row moves to Processing, and the transaction hash appears automatically
+ (press "Sync crypto payouts", or turn on auto-sync from the CashBlitz menu in the Sheet).
+ "Mark paid" = you sent it yourself. Works even when payoutProvider is "off"
+ (off only switches off AUTOMATIC instant payouts for level 5+ members).
+
+ Setup, once:
+  1. NOWPayments account > Settings > API keys: create an API key.
+  2. Turn on 2FA (Google Authenticator) and copy the secret text code shown with the QR.
+  3. Admin > Crypto Payouts: save API key, NOWPayments login email, password, 2FA secret.
+  4. Top up your NOWPayments custody balance in the coins you pay out (e.g. LTC).
+  5. IMPORTANT: NOWPayments only allows payouts from whitelisted IP addresses, and Google
+     Apps Script has no fixed IP. Email partners@nowpayments.io from your account email
+     asking to "Disable IP Whitelisting" (and payout-address whitelisting), or payouts
+     will be refused. The admin panel shows NOWPayments' exact error if a send fails.
+
 INSTANT CRYPTO CASHOUTS (NOWPayments)
 -------------------------------------
  Members at level 5+ (Settings -> instantCryptoLevel) who cash out a crypto

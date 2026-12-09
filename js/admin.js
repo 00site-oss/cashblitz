@@ -120,9 +120,9 @@
         T(['Requested', 'Member', 'Reward', 'Coins', 'Value', 'Send to', 'Member info', 'Status', ''], l.map(function (w) {
           return '<tr><td>' + U.dt(w.requested) + '</td><td>' + ulink(w.username, w.userId) + '</td><td>' + esc(w.rewardName) + '</td><td>' + U.c(w.coins) + '</td><td><b>$' + w.usd.toFixed(2) + '</b></td>' +
             '<td><span class="mono">' + esc(w.address || '—') + '</span><div>' + (w.txHash || w.status === 'Processing' ? U.payRef(w) : (w.note ? '<span class="muted">' + esc(w.note) + '</span>' : '')) + '</div>' + (w.payoutId ? '<div class="muted">Payout ID ' + esc(w.payoutId) + '</div>' : '') + '</td><td>' + U.bd(w.userStatus) + ' <span class="muted">life ' + U.c(w.userLifetime) + '</span></td><td>' + U.bd(w.status) + '</td>' +
-            '<td style="white-space:nowrap">' + (w.status === 'Pending' || w.status === 'Processing' ? '<button class="btn btn-g btn-xs" data-pay="' + w.id + '">Pay</button> <button class="btn btn-r btn-xs" data-deny="' + w.id + '">Deny</button>' : '<button class="btn btn-w btn-xs" data-reopen="' + w.id + '">Reopen</button>') + '</td></tr>';
+            '<td style="white-space:nowrap">' + (w.status === 'Pending' && w.cryptoCur ? '<button class="btn btn-g btn-xs" data-np="' + w.id + '" data-usd="' + w.usd + '" data-cur="' + esc(w.cryptoCur) + '" data-addr="' + esc(w.address) + '" data-can="' + (w.canSend ? 1 : 0) + '">Pay ' + esc(w.cryptoCur.toUpperCase()) + '</button> <button class="btn btn-w btn-xs" data-pay="' + w.id + '" title="Mark as paid (you sent it yourself)">Mark paid</button> <button class="btn btn-r btn-xs" data-deny="' + w.id + '">Deny</button>' : w.status === 'Pending' || w.status === 'Processing' ? '<button class="btn btn-g btn-xs" data-pay="' + w.id + '">' + (w.status === 'Processing' ? 'Mark paid' : 'Pay') + '</button> <button class="btn btn-r btn-xs" data-deny="' + w.id + '">Deny</button>' : '<button class="btn btn-w btn-xs" data-reopen="' + w.id + '">Reopen</button>') + '</td></tr>';
         }), 'Nothing here.')) +
-        '<p class="muted">Coins shown = total charged (value + fee). Pay = you have sent it (crypto/PayPal by hand). For gift cards, a matching code from Rewards &amp; Stock is attached automatically. Deny = coins go back to the member. The member gets an email either way.</p>';
+        '<p class="muted">Coins shown = total charged (value + fee). <b>Pay LTC / BTC / ...</b> = sends the coins from your NOWPayments balance straight to the member&#39;s wallet; the transaction hash then shows automatically. <b>Mark paid</b> = you sent it yourself (PayPal, or crypto by hand). For gift cards, a matching code from Rewards &amp; Stock is attached automatically. Deny = coins go back to the member. The member gets an email either way.</p>';
       $$('[data-s]').forEach(function (b) { b.onclick = function () { location.hash = 'withdrawals/' + b.getAttribute('data-s'); }; });
       $('#wsync').onclick = function () { var b = this; U.busy(b, true); api('adminSyncPayouts').then(function (r) { alert(r.updated + ' payout(s) updated.'); P.withdrawals(st || 'All'); }).catch(function (e) { U.busy(b, false); U.err(e); }); };
       bindUsers();
@@ -133,6 +133,17 @@
       }
       $$('[data-pay]').forEach(function (b) { b.onclick = function () { set(b.getAttribute('data-pay'), 'Paid', 'Optional note for the member (TX hash / gift card code). Leave blank to auto-attach a stock code:'); }; });
       $$('[data-deny]').forEach(function (b) { b.onclick = function () { set(b.getAttribute('data-deny'), 'Denied', 'Reason (shown to member):'); }; });
+      $$('[data-np]').forEach(function (b) { b.onclick = function () {
+        var cur = b.getAttribute('data-cur').toUpperCase();
+        if (b.getAttribute('data-can') !== '1') { alert('NOWPayments is not set up yet. Go to Crypto Payouts, save your API key, email, password (and 2FA secret), then try again. Or use "Mark paid" if you sent it yourself.'); return; }
+        if (!confirm('Send $' + Number(b.getAttribute('data-usd')).toFixed(2) + ' in ' + cur + ' from your NOWPayments balance to:\n\n' + b.getAttribute('data-addr') + '\n\nCrypto payouts cannot be reversed. Send now?')) return;
+        U.busy(b, true);
+        api('adminSendCrypto', { id: b.getAttribute('data-np') }).then(function (r) {
+          var w = r.withdrawal;
+          alert(w.txHash ? 'Sent! Transaction hash:\n' + w.txHash : r.verifyError ? 'Payout created (ID ' + w.payoutId + ') but it still needs 2FA verification: ' + r.verifyError : 'Payout created (ID ' + w.payoutId + '). The transaction hash will appear in a few minutes — press "Sync crypto payouts".');
+          menu(); P.withdrawals('Processing');
+        }).catch(function (e) { U.busy(b, false); U.err(e); });
+      }; });
       $$('[data-reopen]').forEach(function (b) { b.onclick = function () { if (confirm('Move back to Pending?')) set(b.getAttribute('data-reopen'), 'Pending'); }; });
     }).catch(fail);
   };
