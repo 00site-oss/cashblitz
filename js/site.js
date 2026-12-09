@@ -1,16 +1,12 @@
-/* CashBlitz member site (index.html) — routes:
- * #home #earn #surveys #offerwalls #games #apps #quests #wall/ID #checkin #promo #refer
- * #contests #shop #cashout #account #help #proof #forum
+/* CashBlitz member site (index.html) — 2009 layout.
+ * Public: #home #proof #forum #help #contests        Members: #dashboard #earn #surveys #offerwalls #quests #videos
+ * #games #apps #wall/ID #checkin #promo #refer #referrals #cashout (#shop) #account
  */
 (function () {
   var U = CB.ui, api = CB.api, $ = U.$, $$ = U.$$, esc = U.esc, I = U.ic;
   var view, me, timers = [];
-  var CATS = {
-    surveys: { title: 'Paid Surveys', img: 'survey', pill: '+$1.50 – $4.00 avg', cls: '', cat: ['surveys'] },
-    games: { title: 'Play Games', img: 'games', pill: 'Up to $25.00', cls: '', cat: ['games'] },
-    apps: { title: 'Mobile App Tasks', img: 'apps', pill: '+$2.20 avg', cls: '', cat: ['offers', 'videos'] },
-    quests: { title: 'Fast Quests', img: 'quests', pill: '+500 Coins', cls: '', cat: ['tasks'] }
-  };
+  var SITE = (window.CB_CONFIG && CB_CONFIG.SITE_NAME) || 'CashBlitz';
+  var CATS = { surveys: ['Daily Surveys', ['surveys']], offerwalls: ['Offer Walls', null], quests: ['Paid-To-Click (PTC)', ['tasks']], videos: ['Watch Videos', ['videos']], games: ['Play Games', ['games']], apps: ['Mobile App Offers', ['offers']] };
 
   U.boot('', 'home').then(function (m) {
     me = m; view = $('#view');
@@ -20,344 +16,330 @@
   });
 
   function clearTimers() { timers.forEach(clearInterval); timers = []; }
-  function head(title, right) { return '<div class="ph"><h2>' + esc(title) + '</h2>' + (right || '') + '</div>'; }
   function fail(e) { view.innerHTML = '<p class="msg err">' + esc(e.message) + '</p>'; }
-  function needLogin(what) {
+  function box(title, body, right) { return '<div class="box"><div class="bh"><span>' + title + '</span>' + (right || '') + '</div>' + body + '</div>'; }
+  function head(title, right) { return '<div class="ph"><h2>' + esc(title) + '</h2>' + (right || '') + '</div>'; }
+  /* Member pages get the sidebar; guests get a join prompt. */
+  function memPage(active, html) { view.innerHTML = me ? '<div class="mem">' + U.memSide(active) + '<div class="col">' + html + '</div></div>' : html; }
+  function needLogin(title) {
     if (me) return false;
-    view.innerHTML = head(what) + '<div class="panel pad" style="text-align:center"><p>Create a free account or log in to use this page.</p>' +
-      '<div class="inl" style="justify-content:center"><a class="btn btn-g" href="#" data-auth="join">Create account</a><a class="btn btn-k" href="#" data-auth="login">Log in</a></div></div>';
+    view.innerHTML = '<div class="box" style="max-width:520px;margin:20px auto">' + '<div class="bh"><span>' + esc(title) + '</span></div><div class="bb" style="text-align:center"><p>Members only — create a free account or log in to continue.</p>' +
+      '<div class="inl" style="justify-content:center"><a class="btn btn-g btn-lg" href="#" data-auth="join">Register for Free</a><a class="btn btn-k btn-lg" href="#" data-auth="login">Login</a></div></div></div>';
     $$('[data-auth]', view).forEach(function (x) { x.onclick = function (e) { e.preventDefault(); U.authModal(x.getAttribute('data-auth')); }; });
     return true;
   }
-  var NAVMAP = { wall: 'offerwalls', earn: 'earn', apps: 'offerwalls', quests: 'offerwalls', proof: 'cashout', refer: 'refer', promo: 'promo' };
+  var NAVMAP = { dashboard: '', wall: 'offerwalls', quests: 'earn', videos: 'earn', games: 'earn', apps: 'earn', checkin: 'earn', promo: 'earn', refer: '', referrals: '', cashout: '', shop: '', account: '', contests: '' };
 
   function route() {
-    clearTimers(); U.closeModal();
+    clearTimers(); U.closeModal(); U.onStats = null;
     var parts = (location.hash || '#home').slice(1).split('/'), name = R[parts[0]] ? parts[0] : 'home';
-    U.nav(NAVMAP[name] || name);
+    U.nav(NAVMAP[name] != null ? NAVMAP[name] : name);
+    $$('#mnav a').forEach(function (a) { var n = a.getAttribute('data-nav'); a.classList.toggle('on', n === name || (n === 'home' && name === 'dashboard') || (n === 'earn' && /^(earn|offerwalls|surveys|quests|videos|wall|checkin|promo)$/.test(name)) || (n === 'cashout' && name === 'shop')); });
     view.innerHTML = '<p class="muted">Loading...</p>';
     R[name](parts[1], parts[2]);
-    if (name !== 'home') window.scrollTo(0, 0);
+    window.scrollTo(0, 0);
   }
   var R = {};
 
-  // ---------- HOME ----------
-  function card(key, title, img, pill, provs, href, cls) {
-    return '<a class="panel card" href="' + href + '"><img src="images/ic-' + img + '.svg" alt=""><h3>' + esc(title) + '</h3><span class="pill ' + (cls || '') + '">' + pill + '</span><div class="provs">' + provs + '</div></a>';
-  }
-  function provs(walls, cats) { return walls.filter(function (w) { return cats.indexOf(w.category) >= 0; }).slice(0, 3).map(function (w) { return '<span style="--c:' + esc(w.color) + '">' + esc(w.name) + '</span>'; }).join(''); }
+  // =============== HOME (2009 portal) ===============
   R.home = function () {
-    function draw(st) {
-      var walls = (st && st.walls) || [], pct = (st && st.referralPercent) || 10;
-      view.innerHTML = '<div class="panel hero"><h1>Earn free crypto, PayPal &amp; gift cards</h1><p>Complete simple tasks, take surveys, and play games to cash out instantly</p>' +
-        '<a class="btn btn-g btn-lg" href="' + (me ? '#earn' : '#') + '" id="hstart">START EARNING NOW</a></div>' +
-        '<div class="cards">' +
-        Object.keys(CATS).map(function (k) { var c = CATS[k]; return card(k, c.title, c.img, c.pill, provs(walls, c.cat), '#' + k, c.cls); }).join('') +
-        card('faucet', 'Daily Faucet', 'faucet', 'Claim Free Coins', '<span style="--c:#3fae5a">Every hour</span>', '#checkin') +
-        card('refer', 'Refer & Earn', 'refer', pct + '% Lifetime Bonus', '<span style="--c:#4c8fe0">Share your link</span>', '#refer') + '</div>' +
-        '<div class="stats4"><div class="panel"><b id="s1">—</b><span>Completed Offers</span></div><div class="panel"><b id="s2">—</b><span>Total Earned</span></div><div class="panel"><b id="s3">—</b><span>Registered Users</span></div><div class="panel"><b id="s4">—</b><span>Online Users</span></div></div>';
-      var hs = $('#hstart'); if (!me) hs.onclick = function (e) { e.preventDefault(); U.authModal('join'); };
-      if (st) { $('#s1').textContent = U.c(st.completedOffers); $('#s2').textContent = '$' + U.c(st.earnedUsd); $('#s3').textContent = U.c(st.members); $('#s4').textContent = U.c(st.online); }
+    var left = me
+      ? box('Welcome back, ' + esc(me.username) + '!', '<div class="bb"><div class="ucard" style="padding:0 0 8px"><img src="' + U.avImg(me.username) + '" alt=""><div><b>' + esc(me.username) + '</b><span>Level ' + me.level + '</span></div></div>' +
+          '<div class="kv"><span>Balance</span><b class="y">' + U.usd(me.balance) + '</b></div><div class="kv"><span>Points</span><b>' + U.c(me.balance) + '</b></div><a class="btn btn-g btn-blk" style="margin-top:10px" href="#dashboard">Go to Dashboard</a></div>')
+      : box('Free Membership Sign Up', '<form class="f bb signup" id="hj"><label>Username<input type="text" name="username" required maxlength="20" autocomplete="username"></label><label>Email<input type="email" name="email" required autocomplete="email"></label>' +
+          '<label>Password<input type="password" name="password" required minlength="6" autocomplete="new-password"></label><label>Confirm<input type="password" name="password2" required autocomplete="new-password"></label>' +
+          '<label class="ck"><input type="checkbox" name="agree"><span>I am 16+ and accept the <a href="#help/terms">Terms</a></span></label><p class="msg hidden"></p>' +
+          '<button class="btn btn-g btn-blk" type="submit" id="hjb">Join &amp; Get Bonus!</button><span class="muted" style="text-align:center">Already a member? <a href="#" data-auth="login">Login</a></span></form>');
+    view.innerHTML = '<div class="home3"><div class="col">' + left +
+        box('Why ' + esc(SITE) + '?', '<ul class="checks bb"><li>Fast 24-Hour Payouts</li><li>Low $<span id="wmin">0.25</span> Minimum</li><li><span id="wref">10</span>% Referral Bonus</li><li>Hundreds of Daily Surveys</li><li>Free Daily Bonus &amp; Faucet</li></ul>') + '</div>' +
+      '<div class="col"><div class="hero"><div class="tx"><h1>Make money<br>from home<br>in 2009!</h1><ul class="checks"><li>100% Free - No Fees!</li><li>Surveys, Videos, Games &amp; Offers</li></ul>' +
+        (me ? '' : '<a class="btn btn-g" href="#" data-auth="join" style="margin-top:8px">Start Earning Now</a>') + '</div><img src="images/hero-laptop.svg" alt=""></div>' +
+        box('How It Works', '<div class="steps"><div class="step"><div class="num">1</div><b>Register</b><span>Free account in 20 seconds</span></div><div class="step"><div class="num">2</div><b>Complete Tasks</b><span>Surveys, offers, games &amp; videos</span></div><div class="step"><div class="num">3</div><b>Cash Out</b><span>PayPal, crypto &amp; gift cards</span></div></div>') +
+        box('Offer Wall Partners', '<div class="partners" id="hpart"><span class="muted">Loading...</span></div>') + '</div>' +
+      '<div class="col">' + box('Live Payout Proofs', '<div class="proofs" id="hproof"><div class="pr muted">Loading...</div></div>', '<a href="#proof">all</a>') +
+        box('Top Earners Hall of Fame', '<div id="hfame"><p class="muted pad">Loading...</p></div>', '<a href="#contests">more</a>') +
+        box('Payment Processors', '<div class="paybadges" id="hpay"></div>') + '</div></div>';
+    $$('[data-auth]', view).forEach(function (x) { x.onclick = function (e) { e.preventDefault(); U.authModal(x.getAttribute('data-auth')); }; });
+    var hj = $('#hj');
+    if (hj) hj.onsubmit = function (e) {
+      e.preventDefault(); var d = U.fd(hj), b = $('#hjb'), m = $('.msg', hj);
+      if (d.password !== d.password2) return U.say(m, 'Passwords don\'t match.');
+      if (!d.agree) return U.say(m, 'Please accept the Terms.');
+      var ref = ''; try { ref = localStorage.getItem('cb_ref') || ''; } catch (x) {}
+      U.busy(b, true);
+      api('register', { username: d.username, email: d.email, password: d.password, ref: ref }).then(function (r) { CB.token(r.token); location.href = 'index.html#dashboard'; location.reload(); }).catch(function (x) { U.busy(b, false); U.say(m, x.message); });
+    };
+    function fill(st) {
+      if (!$('#hproof')) return;
+      $('#hjb') && ($('#hjb').innerHTML = 'Join &amp; Get ' + U.usd(st.signupBonus) + ' Bonus!');
+      $('#wref').textContent = st.referralPercent;
+      var mins = st.rewards.map(function (r) { return r.min; }); if (mins.length) $('#wmin').textContent = (Math.min.apply(null, mins) / U.cpd).toFixed(2);
+      $('#hproof').innerHTML = st.withdrawals.slice(0, 4).map(function (w) { return '<div class="pr"><img src="' + U.avImg(w.username) + '" alt=""><div><b>User: ' + esc(w.username) + '</b> - <em>$' + w.usd.toFixed(2) + '</em><small>via ' + esc(w.rewardName.replace(/ \(.*\)| Gift Card| Cash/g, '')) + '</small></div></div>'; }).join('') || '<div class="pr muted">No payouts yet.</div>';
+      $('#hpart').innerHTML = st.walls.slice(0, 6).map(function (w) { return '<div class="ptile" style="color:' + esc(w.color) + '">' + esc(w.name) + '</div>'; }).join('') || '<span class="muted">Offer walls coming soon.</span>';
+      $('#hpay').innerHTML = st.rewards.slice(0, 8).map(function (r) { return '<span style="color:' + esc(r.color) + '">' + esc(r.name.replace(/ \(.*\)| Gift Card| Cash/g, '')) + '</span>'; }).join('');
     }
-    draw(U.stats); U.onStats = draw;
+    if (U.stats) fill(U.stats); U.onStats = fill;
+    api('leaderboard', { period: 'alltime' }).then(function (lb) {
+      $('#hfame') && ($('#hfame').innerHTML = U.table(['#', 'Name', 'Earned'], lb.rows.slice(0, 6).map(function (r) { return '<tr><td>' + (r.rank <= 3 ? '<span class="y">&#9733;</span>' : r.rank) + '</td><td>' + esc(r.username) + '</td><td class="pos">' + U.usd(r.coins) + '</td></tr>'; }), 'No earners yet.'));
+    }).catch(function () {});
     if (!me && location.hash === '#login') U.authModal('login');
   };
 
-  // ---------- OFFERWALL PAGES ----------
-  function wallCard(w) {
-    return '<div class="panel wall' + (w.disabled ? ' off' : '') + '">' + (w.badge ? '<span class="rib">' + esc(w.badge) + '</span>' : '') +
-      '<div class="lb">' + (w.logo ? '<img src="' + esc(w.logo) + '" alt="' + esc(w.name) + '">' : '<b style="color:' + esc(w.color || '#4c8fe0') + '">' + esc(w.name) + '</b>') + '</div>' +
-      '<div class="nm">' + esc(w.name) + '</div><div class="ds">' + esc(w.disabled ? 'Temporarily disabled' : (w.description || '')) + '</div>' +
-      '<a class="btn btn-g btn-xs" href="#wall/' + encodeURIComponent(w.id) + '">Earn Coins</a></div>';
-  }
-  function wallPage(title, cats) {
-    if (needLogin(title)) return;
-    api('offerwalls').then(function (walls) {
-      var list = cats ? walls.filter(function (w) { return cats.indexOf(w.category || 'offers') >= 0; }) : walls;
-      view.innerHTML = head(title) + (U.meData.announcement ? '<div class="banner">' + esc(U.meData.announcement) + '</div>' : '') +
-        (list.length ? '<div class="walls">' + list.map(wallCard).join('') + '</div>' : '<div class="panel pad muted">Nothing here yet — check back soon!' + (me.role === 'admin' ? ' (Add offerwalls in the admin panel.)' : '') + '</div>');
-    }).catch(fail);
-  }
-  R.surveys = function () { wallPage('Paid Surveys', CATS.surveys.cat); };
-  R.games = function () { wallPage('Play Games', CATS.games.cat); };
-  R.apps = function () { wallPage('Mobile App Tasks', CATS.apps.cat); };
-  R.quests = function () { wallPage('Fast Quests', CATS.quests.cat); };
-  var GROUPS = [['offers', 'Offers'], ['surveys', 'Surveys'], ['games', 'Games'], ['tasks', 'Tasks & Quests'], ['videos', 'Videos']];
-  R.offerwalls = function () {
-    if (needLogin('Offerwalls')) return;
-    api('offerwalls').then(function (walls) {
-      var html = head('Offerwalls') + (U.meData.announcement ? '<div class="banner">' + esc(U.meData.announcement) + '</div>' : '');
-      GROUPS.forEach(function (g) { var l = walls.filter(function (w) { return (w.category || 'offers') === g[0]; }); if (l.length) html += '<div class="sh">' + g[1] + '</div><div class="walls">' + l.map(wallCard).join('') + '</div>'; });
-      var other = walls.filter(function (w) { return !GROUPS.some(function (g) { return g[0] === (w.category || 'offers'); }); });
-      if (other.length) html += '<div class="sh">More</div><div class="walls">' + other.map(wallCard).join('') + '</div>';
-      html += '<div class="sh">' + ((window.CB_CONFIG && CB_CONFIG.SITE_NAME) || 'CashBlitz') + ' Exclusive</div><div class="cards">' + card('f', 'Daily Check-in', 'faucet', 'Claim Free Coins', '', '#checkin') + card('p', 'Promo Codes', 'quests', 'Free Coins', '', '#promo', 'gold') + card('r', 'Refer & Earn', 'refer', (U.meData.referralPercent || 10) + '% Lifetime', '', '#refer', 'blue') + '</div>';
-      if (!walls.length) html += '<div class="panel pad muted" style="margin-top:10px">No offerwalls are switched on yet.</div>';
-      view.innerHTML = html;
-    }).catch(fail);
-  };
-  R.earn = function () {
-    if (needLogin('Earn Coins')) return;
-    api('offerwalls').then(function (walls) {
-      var html = head('Earn Coins') + (U.meData.announcement ? '<div class="banner">' + esc(U.meData.announcement) + '</div>' : '');
-      Object.keys(CATS).forEach(function (k) {
-        var l = walls.filter(function (w) { return CATS[k].cat.indexOf(w.category || 'offers') >= 0; });
-        if (l.length) html += '<div class="sh">' + CATS[k].title + '<a href="#' + k + '">view all</a></div><div class="walls">' + l.map(wallCard).join('') + '</div>';
-      });
-      html += '<div class="sh">More ways to earn</div><div class="cards">' + card('f', 'Daily Check-in', 'faucet', 'Claim Free Coins', '', '#checkin') + card('p', 'Promo Codes', 'quests', 'Free Coins', '', '#promo', 'gold') + card('r', 'Refer & Earn', 'refer', (U.meData.referralPercent || 10) + '% Lifetime', '', '#refer', 'blue') + '</div>';
-      view.innerHTML = html;
-    }).catch(fail);
-  };
-  R.wall = function (id) {
-    if (needLogin('Offerwall')) return;
-    api('offerwalls').then(function (walls) {
-      var w = walls.filter(function (x) { return x.id === id && !x.disabled; })[0];
-      if (!w) { view.innerHTML = '<p class="msg err">That offerwall is not available. <a href="#offerwalls">Back</a></p>'; return; }
-      view.innerHTML = head(w.name, '<span class="inl"><a class="btn btn-k btn-xs" href="#offerwalls">&larr; All offerwalls</a><a class="btn btn-b btn-xs" target="_blank" rel="noopener" href="' + esc(w.url) + '">Open in new tab</a></span>') +
-        (w.embed ? '<iframe class="wallframe" src="' + esc(w.url) + '" title="' + esc(w.name) + '"></iframe>' : '<div class="panel pad" style="text-align:center"><p>This offerwall opens in its own tab.</p><a class="btn btn-g btn-lg" target="_blank" rel="noopener" href="' + esc(w.url) + '">Open ' + esc(w.name) + '</a></div>') +
-        '<p class="muted" style="margin-top:8px">Coins are added when the network confirms your completion — usually instantly, some offers take up to 24h.</p>';
-      timers.push(setInterval(U.refreshMe, 20000));
+  // =============== DASHBOARD ===============
+  function featIcon(w, i) { var colors = ['#3f7fc5', '#43a047', '#d0453c', '#7b4fb3', '#f08c1a', '#0f9d8a']; return '<span class="ic" style="background:' + esc(w.color || colors[i % 6]) + '">' + esc(String(w.name).charAt(0)) + '</span>'; }
+  R.dashboard = function () {
+    if (needLogin('Dashboard')) return;
+    Promise.all([U.refreshMe(), api('dailyGoal'), api('offerwalls')]).then(function (res) {
+      var u = me = res[0], g = res[1], walls = res[2], d = U.meData.dash || { pendingUsd: 0, paidUsd: 0 };
+      var surveys = walls.filter(function (w) { return w.category === 'surveys' && !w.disabled; }), feat = walls.filter(function (w) { return w.category !== 'surveys' && !w.disabled; }).slice(0, 4);
+      var pct = Math.round(g.done / g.need * 100);
+      memPage('dashboard',
+        '<div class="box"><div class="bb"><div class="dstats"><div class="dstat big"><span>Available Balance</span><b>' + U.usd(u.balance) + '</b></div><div class="dstat"><span>Points</span><b>' + U.c(u.balance) + ' PTS</b></div>' +
+          '<div class="dstat"><span>Pending Cash</span><b>$' + d.pendingUsd.toFixed(2) + '</b></div><div class="dstat"><span>Lifetime Cashout</span><b>$' + d.paidUsd.toFixed(2) + '</b></div></div>' +
+          '<a class="btn btn-o btn-lg wdbtn" href="#cashout">Request Withdrawal</a></div></div>' +
+        box('Daily Goal Progress', '<div class="bb goal"><div class="bar"><div style="width:' + pct + '%"></div></div><p style="margin:6px 0 0"><b class="g">' + pct + '% Completed</b> - ' + g.done + ' of ' + g.need + ' tasks done' +
+          (g.coins ? ' for ' + U.usd(g.coins) + ' Daily Bonus!' : '') + ' <span class="muted">(offers, faucet claims &amp; the daily poll count)</span></p>' +
+          (g.claimed ? '<p class="msg ok" style="margin-top:6px">Bonus claimed today — come back tomorrow!</p>' : g.ready ? '<button class="btn btn-g" id="gclaim" type="button" style="margin-top:6px">Claim ' + U.usd(g.coins) + ' Bonus</button>' : '') + '<p class="msg hidden" id="gmsg"></p></div>') +
+        box('Top Daily Surveys', U.table(['Survey', 'Reward', 'Est. Time', ''], surveys.slice(0, 5).map(function (w, i) {
+          return '<tr><td><span class="wdot" style="background:' + esc(w.color) + '"></span>' + esc(w.name) + '</td><td class="pos">' + esc(w.badge || 'Up to $4.00') + '</td><td>' + esc(w.description || ['10 min', '5 min', '15 min'][i % 3]) + '</td><td><a class="btn btn-g btn-xs" href="#wall/' + encodeURIComponent(w.id) + '">Start Survey</a></td></tr>';
+        }), 'No survey walls are switched on yet.')) +
+        '<div class="two">' + box('Featured Tasks &amp; Offer Walls', '<div class="feat">' + (feat.length ? feat.map(function (w, i) {
+            return '<a class="ftile" href="#wall/' + encodeURIComponent(w.id) + '">' + featIcon(w, i) + '<span><b>' + esc(w.name) + (w.description ? ' — ' + esc(w.description) : '') + '</b><em>' + esc(w.badge || 'Earn points') + '</em></span></a>';
+          }).join('') : '') + '<a class="ftile" href="#checkin"><span class="ic" style="background:#43a047">F</span><span><b>Daily Faucet</b><em>+' + U.c(u.faucetAmount) + ' pts</em></span></a>' +
+          '<a class="ftile" href="#promo"><span class="ic" style="background:#c4920a">P</span><span><b>Promo Codes</b><em>Free points</em></span></a></div>') +
+        box('Live Member Shoutbox', '<div id="dshout"></div>', '<a href="#forum">forum</a>') + '</div>');
+      U.shoutbox($('#dshout'));
+      var gc = $('#gclaim'); if (gc) gc.onclick = function () { U.busy(gc, true); api('claimGoal').then(function (r) { U.me = me = r.user; U.paint(); R.dashboard(); }).catch(function (x) { U.busy(gc, false); U.say('#gmsg', x.message); }); };
     }).catch(fail);
   };
 
-  // ---------- DAILY CHECK-IN (faucet + poll) ----------
+  // =============== EARNING ===============
+  function wallCard(w) {
+    return '<div class="wall' + (w.disabled ? ' off' : '') + '">' + (w.badge ? '<span class="rib">' + esc(w.badge) + '</span>' : '') +
+      '<div class="lb">' + (w.logo ? '<img src="' + esc(w.logo) + '" alt="' + esc(w.name) + '">' : '<b style="color:' + esc(w.color || '#3f7fc5') + '">' + esc(w.name) + '</b>') + '</div>' +
+      '<div class="nm">' + esc(w.name) + '</div><div class="ds">' + esc(w.disabled ? 'Temporarily disabled' : (w.description || '')) + '</div>' +
+      '<a class="btn btn-g btn-xs" href="#wall/' + encodeURIComponent(w.id) + '">Earn Points</a></div>';
+  }
+  function wallList(key) {
+    var c = CATS[key];
+    if (needLogin(c[0])) return;
+    api('offerwalls').then(function (walls) {
+      var list = c[1] ? walls.filter(function (w) { return c[1].indexOf(w.category || 'offers') >= 0; }) : walls;
+      memPage(key, box(c[0], '<div class="bb">' + (U.meData.announcement ? '<div class="banner">' + esc(U.meData.announcement) + '</div>' : '') +
+        (list.length ? '<div class="walls">' + list.map(wallCard).join('') + '</div>' : '<p class="muted">Nothing here yet — check back soon!' + (me.role === 'admin' ? ' (Admin → Offerwalls; set the category.)' : '') + '</p>') + '</div>'));
+    }).catch(fail);
+  }
+  R.surveys = function () { wallList('surveys'); }; R.offerwalls = function () { wallList('offerwalls'); }; R.quests = function () { wallList('quests'); };
+  R.videos = function () { wallList('videos'); }; R.games = function () { wallList('games'); }; R.apps = function () { wallList('apps'); };
+  R.earn = function () {
+    if (needLogin('Earn Cash')) return;
+    api('offerwalls').then(function (walls) {
+      var html = U.meData.announcement ? '<div class="banner">' + esc(U.meData.announcement) + '</div>' : '';
+      [['offers', 'Offers & Apps'], ['surveys', 'Surveys'], ['games', 'Games'], ['tasks', 'Paid-To-Click & Tasks'], ['videos', 'Videos']].forEach(function (g) {
+        var l = walls.filter(function (w) { return (w.category || 'offers') === g[0]; });
+        if (l.length) html += box(g[1], '<div class="bb"><div class="walls">' + l.map(wallCard).join('') + '</div></div>');
+      });
+      if (!walls.length) html += box('Offer Walls', '<p class="pad muted">No offer walls are switched on yet.</p>');
+      html += box(esc(SITE) + ' Exclusive', '<div class="feat"><a class="ftile" href="#checkin"><span class="ic" style="background:#43a047">F</span><span><b>Daily Bonus &amp; Faucet</b><em>Free every hour</em></span></a>' +
+        '<a class="ftile" href="#promo"><span class="ic" style="background:#c4920a">P</span><span><b>Promo Codes</b><em>Free points</em></span></a><a class="ftile" href="#refer"><span class="ic" style="background:#3f7fc5">R</span><span><b>Refer Friends</b><em>' + (U.meData.referralPercent || 10) + '% for life</em></span></a>' +
+        '<a class="ftile" href="#contests"><span class="ic" style="background:#d0453c">C</span><span><b>Contests</b><em>Daily prizes</em></span></a></div>');
+      memPage('earn', html);
+    }).catch(fail);
+  };
+  R.wall = function (id) {
+    if (needLogin('Offer Wall')) return;
+    api('offerwalls').then(function (walls) {
+      var w = walls.filter(function (x) { return x.id === id && !x.disabled; })[0];
+      if (!w) { memPage('offerwalls', '<p class="msg err">That offer wall is not available. <a href="#offerwalls">Back</a></p>'); return; }
+      memPage('offerwalls', box(esc(w.name), (w.embed ? '<iframe class="wallframe" src="' + esc(w.url) + '" title="' + esc(w.name) + '"></iframe>' : '<div class="bb" style="text-align:center"><p>This offer wall opens in its own tab.</p><a class="btn btn-g btn-lg" target="_blank" rel="noopener" href="' + esc(w.url) + '">Open ' + esc(w.name) + '</a></div>'),
+        '<span class="inl"><a class="btn btn-k btn-xs" href="#offerwalls">&larr; All</a><a class="btn btn-b btn-xs" target="_blank" rel="noopener" href="' + esc(w.url) + '">New tab</a></span>') +
+        '<p class="muted">Points are added when the network confirms your completion — usually instantly, some offers take up to 24h.</p>');
+      timers.push(setInterval(U.refreshMe, 20000));
+    }).catch(fail);
+  };
   R.checkin = function () {
-    if (needLogin('Daily Check-in')) return;
+    if (needLogin('Daily Bonus & Faucet')) return;
     Promise.all([U.refreshMe(), api('poll')]).then(function (res) {
       var u = me = res[0];
-      view.innerHTML = head('Daily Check-in') + '<div class="g2"><div class="panel pad faucet"><img src="images/ic-faucet.svg" alt="" width="70"><h3>Daily Faucet</h3><div class="big">+' + U.c(u.faucetAmount) + '</div>' +
-        '<div class="muted">coins every ' + U.meData.faucetMinutes + ' minutes · bigger at higher levels (you are level ' + u.level + ')</div><div class="timer" id="ft"></div>' +
-        '<button class="btn btn-g btn-lg" id="fb" type="button">Claim Free Coins</button><p class="msg hidden" id="fm" style="margin-top:10px"></p></div>' +
-        '<div class="panel pad" id="poll"></div></div>';
+      memPage('checkin', '<div class="two">' + box('Faucet', '<div class="bb faucet"><img src="images/ic-faucet.svg" alt="" width="64"><div class="big">+' + U.c(u.faucetAmount) + '</div><div class="muted">points every ' + U.meData.faucetMinutes + ' minutes · bigger at higher levels (you are level ' + u.level + ')</div>' +
+        '<div class="timer" id="ft"></div><button class="btn btn-g btn-lg" id="fb" type="button">Claim Free Points</button><p class="msg hidden" id="fm" style="margin-top:8px"></p></div>') +
+        box('Daily Bonus Poll', '<div class="bb" id="poll"></div>') + '</div>');
       var b = $('#fb');
-      function tick() { var left = me.faucetReadyAt - Date.now(); b.disabled = left > 0; $('#ft').textContent = left > 0 ? 'Next claim in ' + U.dur(left) : 'Ready to claim!'; }
+      function tick() { var left = me.faucetReadyAt - Date.now(); b.disabled = left > 0; $('#ft').textContent = left > 0 ? 'Next claim in ' + U.dur(left) : 'Ready!'; }
       tick(); timers.push(setInterval(tick, 1000));
-      b.onclick = function () { b.disabled = true; api('faucet').then(function (r) { U.me = me = r.user; U.paint(); U.say('#fm', '+' + U.c(r.coins) + ' coins added!', 'ok'); tick(); }).catch(function (x) { U.say('#fm', x.message); tick(); }); };
+      b.onclick = function () { b.disabled = true; api('faucet').then(function (r) { U.me = me = r.user; U.paint(); U.say('#fm', '+' + U.c(r.coins) + ' points added!', 'ok'); tick(); }).catch(function (x) { U.say('#fm', x.message); tick(); }); };
       drawPoll(res[1]);
     }).catch(fail);
   };
   function drawPoll(p) {
     var el = $('#poll'); if (!el) return;
-    var body = p.voted != null ? p.options.map(function (o, i) { return '<div style="margin:6px 0"><div class="inl" style="justify-content:space-between"><span>' + esc(o.label) + (p.voted === i ? ' <b class="g">&#10003;</b>' : '') + '</span><span class="muted">' + o.pct + '%</span></div><div class="bar"><div style="width:' + o.pct + '%"></div></div></div>'; }).join('') + '<p class="muted" style="margin-top:8px">Thanks for voting! A new poll opens tomorrow.</p>'
-      : '<form class="f" id="pf">' + p.options.map(function (o, i) { return '<label class="ck"><input type="radio" name="c" value="' + i + '"> ' + esc(o.label) + '</label>'; }).join('') + '<div><button class="btn btn-g" type="submit">Vote' + (p.coins ? ' (+' + p.coins + ' coins)' : '') + '</button></div><p class="msg hidden"></p></form>';
-    el.innerHTML = '<h3 style="margin-bottom:4px">Daily Bonus Poll</h3><p class="muted">' + esc(p.question) + '</p>' + body;
-    var f = $('#pf'); if (f) f.onsubmit = function (e) {
-      e.preventDefault(); var c = $('input:checked', f); if (!c) return U.say($('.msg', f), 'Pick an answer first.');
-      api('pollVote', { choice: c.value }).then(function (r) { U.me = me = r.user; U.paint(); drawPoll(r); }).catch(function (x) { U.say($('.msg', f), x.message); });
-    };
+    el.innerHTML = '<p>' + esc(p.question) + '</p>' + (p.voted != null ? p.options.map(function (o, i) { return '<div style="margin:6px 0"><div class="inl" style="justify-content:space-between"><span>' + esc(o.label) + (p.voted === i ? ' <b class="g">&#10003;</b>' : '') + '</span><span class="muted">' + o.pct + '%</span></div><div class="bar"><div style="width:' + o.pct + '%"></div></div></div>'; }).join('') + '<p class="muted">Thanks for voting! New poll tomorrow.</p>'
+      : '<form class="f" id="pf">' + p.options.map(function (o, i) { return '<label class="ck"><input type="radio" name="c" value="' + i + '"> ' + esc(o.label) + '</label>'; }).join('') + '<div><button class="btn btn-g" type="submit">Vote' + (p.coins ? ' (+' + p.coins + ' pts)' : '') + '</button></div><p class="msg hidden"></p></form>');
+    var f = $('#pf'); if (f) f.onsubmit = function (e) { e.preventDefault(); var c = $('input:checked', f); if (!c) return U.say($('.msg', f), 'Pick an answer first.'); api('pollVote', { choice: c.value }).then(function (r) { U.me = me = r.user; U.paint(); drawPoll(r); }).catch(function (x) { U.say($('.msg', f), x.message); }); };
   }
-
-  // ---------- PROMO / REFER ----------
   R.promo = function () {
     if (needLogin('Promo Codes')) return;
-    view.innerHTML = head('Promo Codes') + '<div class="panel pad" style="max-width:520px"><p>Promo codes are posted in chat, on our socials and during giveaways. Each code works once per account.</p>' +
-      '<form class="inl" id="pf"><input type="text" name="code" maxlength="24" placeholder="Enter promo code" style="text-transform:uppercase" required><button class="btn btn-y" type="submit">Redeem</button></form><p class="msg hidden" style="margin-top:10px"></p></div>';
-    $('#pf').onsubmit = function (e) {
-      e.preventDefault(); var b = $('button', this), m = $('.msg', view); U.busy(b, true);
-      api('redeemPromo', { code: this.code.value }).then(function (r) { U.busy(b, false); U.me = me = r.user; U.paint(); U.say(m, '+' + U.c(r.coins) + ' coins added to your balance!', 'ok'); }).catch(function (x) { U.busy(b, false); U.say(m, x.message); });
-    };
+    memPage('promo', box('Promo Codes', '<div class="bb"><p>Codes are posted in the forum, on our socials and during giveaways. Each code works once per account.</p><form class="inl" id="pf"><input type="text" name="code" maxlength="24" placeholder="Enter promo code" style="text-transform:uppercase" required><button class="btn btn-y" type="submit">Redeem</button></form><p class="msg hidden" style="margin-top:8px"></p></div>'));
+    $('#pf').onsubmit = function (e) { e.preventDefault(); var b = $('button', this), m = $('.msg', view); U.busy(b, true); api('redeemPromo', { code: this.code.value }).then(function (r) { U.busy(b, false); U.me = me = r.user; U.paint(); U.say(m, '+' + U.c(r.coins) + ' points added!', 'ok'); }).catch(function (x) { U.busy(b, false); U.say(m, x.message); }); };
   };
+
+  // =============== REFERRALS ===============
   R.refer = function () {
-    if (needLogin('Refer Friends')) return;
+    if (needLogin('Referrals')) return;
     api('referrals').then(function (r) {
       var link = U.siteBase() + 'index.html?ref=' + encodeURIComponent(me.refCode || me.username);
-      view.innerHTML = head('Refer Friends') + '<div class="panel pad"><p>Earn <b class="g">' + r.percent + '%</b> of every offer your friends complete — for life, at no cost to them.</p>' +
-        '<div class="inl"><input type="text" readonly value="' + esc(link) + '" id="rl"><button class="btn btn-g" type="button" id="cp">Copy link</button></div>' +
-        '<div class="stats4" style="margin-top:12px"><div class="panel"><b>' + r.list.length + '</b><span>Referrals</span></div><div class="panel"><b>' + U.c(r.total) + '</b><span>Coins earned</span></div><div class="panel"><b>' + U.usd(r.total) + '</b><span>Value</span></div><div class="panel"><b>' + r.percent + '%</b><span>Commission</span></div></div></div>' +
-        '<div class="sh">My referrals</div><div class="panel">' + U.table(['Member', 'Joined', 'Level', 'You earned'], r.list.map(function (x) { return '<tr><td>' + esc(x.username) + '</td><td>' + U.date(x.joined) + '</td><td>' + U.lvl(x.level) + '</td><td>' + U.coin(x.earned) + '</td></tr>'; }), 'No referrals yet — share your link!') + '</div>';
-      $('#cp').onclick = function () { $('#rl').select(); try { document.execCommand('copy'); this.textContent = 'Copied!'; } catch (e) {} };
+      var banner = '<a href="' + esc(link) + '"><img src="' + esc(U.siteBase()) + 'images/logo.svg" alt="' + esc(SITE) + ' - Earn Cash Online" width="300"></a>';
+      memPage('refer', box('Referral Link &amp; Banners', '<div class="bb"><p>Earn <b class="y">' + r.percent + '%</b> of every offer your referrals complete — for life, at no cost to them.</p>' +
+        '<label class="f"><b>Your referral link</b><div class="inl"><input type="text" readonly value="' + esc(link) + '" id="rl"><button class="btn btn-g btn-xs" type="button" data-cp="rl">Copy</button></div></label>' +
+        '<div class="sh">Banner for forums &amp; websites</div><div class="panel pad" style="text-align:center;background:#171b20"><img src="images/logo.svg" alt="" style="height:60px"></div>' +
+        '<div class="inl" style="margin-top:6px"><input type="text" readonly value="' + esc(banner) + '" id="rb"><button class="btn btn-g btn-xs" type="button" data-cp="rb">Copy HTML</button></div>' +
+        '<div class="dstats" style="margin-top:12px"><div class="dstat"><span>Referrals</span><b>' + r.list.length + '</b></div><div class="dstat"><span>Earned</span><b>' + U.c(r.total) + ' pts</b></div><div class="dstat"><span>Value</span><b>' + U.usd(r.total) + '</b></div><div class="dstat"><span>Commission</span><b>' + r.percent + '%</b></div></div></div>'));
+      $$('[data-cp]').forEach(function (b) { b.onclick = function () { $('#' + b.getAttribute('data-cp')).select(); try { document.execCommand('copy'); b.textContent = 'Copied!'; } catch (e) {} }; });
+    }).catch(fail);
+  };
+  R.referrals = function () {
+    if (needLogin('My Referrals')) return;
+    api('referrals').then(function (r) {
+      memPage('referrals', box('My Referrals', U.table(['Member', 'Joined', 'Level', 'You earned'], r.list.map(function (x) { return '<tr><td>' + esc(x.username) + '</td><td>' + U.date(x.joined) + '</td><td>' + U.lvl(x.level) + '</td><td>' + U.coin(x.earned) + '</td></tr>'; }), 'No referrals yet — <a href="#refer">get your link</a>.')));
     }).catch(fail);
   };
 
-  // ---------- CONTESTS ----------
-  R.contests = function (period) {
-    period = period || 'daily';
-    api('leaderboard', { period: period }).then(function (lb) {
-      var tabs = '<div class="tabs">' + [['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['alltime', 'All Time']].map(function (p) { return '<button type="button" data-p="' + p[0] + '"' + (p[0] === period ? ' class="on"' : '') + '>' + p[1] + '</button>'; }).join('') + '</div>';
-      var r = lb.rows;
-      function pod(x, cls) { return x ? '<div class="panel pod ' + cls + '">' + U.av(x.username) + '<h3>' + esc(x.username) + '</h3><div class="rk">#' + x.rank + ' · ' + U.c(x.coins) + ' coins</div>' + (x.prize ? '<span class="pill gold" style="margin-top:6px">+' + U.c(x.prize) + ' prize</span>' : '') + '</div>' : '<div></div>'; }
-      view.innerHTML = head('Contests', tabs) +
-        (period === 'alltime' ? '<p class="muted">All-time offerwall earnings.</p>' : '<p class="muted">Ends in <b class="y" id="lbt"></b>' + (lb.mine ? ' · You are <b class="g">#' + lb.mine.rank + '</b> with ' + U.c(lb.mine.coins) + ' coins' : '') + '. Only offerwall coins count.</p>') +
-        (r.length ? '<div class="podium">' + pod(r[1], 'p2') + pod(r[0], 'p1') + pod(r[2], 'p3') + '</div>' : '') +
-        '<div class="panel">' + U.table(['#', 'Member', 'Coins earned', 'Prize'], r.map(function (x) { return '<tr><td>' + x.rank + '</td><td>' + esc(x.username) + '</td><td>' + U.c(x.coins) + '</td><td>' + (x.prize ? '<span class="g">+' + U.c(x.prize) + '</span>' : '—') + '</td></tr>'; }), 'Nobody on the board yet — complete an offer to take 1st place!') + '</div>' +
-        (lb.previous.length ? '<div class="sh">Previous winners</div><div class="panel">' + U.table(['#', 'Member', 'Coins', 'Prize'], lb.previous.map(function (x) { return '<tr><td>' + x.rank + '</td><td>' + esc(x.username) + '</td><td>' + U.c(x.coins) + '</td><td>' + (x.prize ? U.c(x.prize) : '—') + '</td></tr>'; })) + '</div>' : '');
-      $$('[data-p]').forEach(function (b) { b.onclick = function () { location.hash = 'contests/' + b.getAttribute('data-p'); }; });
-      if (period !== 'alltime') { var t = function () { var el = $('#lbt'); if (el) el.textContent = U.dur(lb.end - Date.now()); }; t(); timers.push(setInterval(t, 1000)); }
-    }).catch(fail);
-  };
-
-  // ---------- SHOP ----------
-  var RCAT = [['crypto', 'Crypto'], ['cash', 'Cash'], ['giftcard', 'Gift Cards']];
-  R.shop = function () {
-    var load = me ? api('rewards') : Promise.resolve(((U.stats || {}).rewards || []).map(function (r, i) { return { id: 'g' + i, name: r.name, category: r.category, color: r.color, logo: r.logo, minCoins: r.min, feeCoins: 0, denoms: [], active: true }; }));
-    load.then(function (rewards) {
-      var html = head('Shop', me ? '<span class="muted">Balance: <b class="y">' + U.c(me.balance) + ' coins</b> (' + U.usd(me.balance) + ')</span>' : '');
+  // =============== CASHOUT ===============
+  var RCAT = [['cash', 'Cash'], ['crypto', 'Crypto'], ['giftcard', 'Gift Cards']];
+  R.shop = function () { location.hash = 'cashout'; };
+  R.cashout = function () {
+    if (needLogin('Cashout / Withdraw')) return;
+    Promise.all([U.refreshMe(), api('rewards'), api('myWithdrawals')]).then(function (res) {
+      var u = me = res[0], rewards = res[1], w = res[2];
+      if (w.some(function (x) { return x.status === 'Processing'; })) timers.push(setInterval(function () { api('syncMyPayouts').then(function (l) { if (!l.some(function (x) { return x.status === 'Processing'; })) R.cashout(); }).catch(function () {}); }, 20000));
+      var html = '<div class="box"><div class="bb"><div class="dstats"><div class="dstat big"><span>Available Balance</span><b>' + U.usd(u.balance) + '</b></div><div class="dstat"><span>Points</span><b>' + U.c(u.balance) + '</b></div>' +
+        '<div class="dstat"><span>Pending</span><b>' + w.filter(function (x) { return x.status === 'Pending' || x.status === 'Processing'; }).length + '</b></div><div class="dstat"><span>Paid</span><b>' + w.filter(function (x) { return x.status === 'Paid'; }).length + '</b></div></div></div></div>';
       RCAT.forEach(function (c) {
         var l = rewards.filter(function (r) { return r.category === c[0]; });
-        if (l.length) html += '<div class="sh">' + c[1] + '</div><div class="walls">' + l.map(function (r) {
-          return '<div class="panel wall' + (r.active ? '' : ' off') + '" data-rw="' + esc(r.id) + '"><div class="lb"><img src="' + esc(r.logo || U.payIcon(r.name)) + '" alt="" style="height:40px"></div><div class="nm">' + esc(r.name) + '</div>' +
-            '<div class="ds">from ' + U.usd(r.denoms[0] || r.minCoins) + (r.feeCoins ? ' · fee ' + U.c(r.feeCoins) : ' · no fee') + (r.instant ? '<br><span class="y">&#9889; Instant · Lv ' + ((U.meData.instant || {}).level || 5) + '+</span>' : '') + '</div><a class="btn btn-g btn-xs" href="#">' + (r.active ? 'Redeem' : 'Unavailable') + '</a></div>';
-        }).join('') + '</div><div class="panel pad hidden" data-pick="' + c[0] + '" style="margin-top:12px"></div>';
+        if (l.length) html += box(c[1], '<div class="bb"><div class="walls">' + l.map(function (r) {
+          return '<div class="wall' + (r.active ? '' : ' off') + '" data-rw="' + esc(r.id) + '"><div class="lb"><img src="' + esc(r.logo || U.payIcon(r.name)) + '" alt="" style="height:34px"></div><div class="nm">' + esc(r.name) + '</div>' +
+            '<div class="ds">from ' + U.usd(r.denoms[0] || r.minCoins) + (r.feeCoins ? ' · fee ' + U.c(r.feeCoins) : ' · no fee') + (r.instant ? '<br><span class="y">&#9889; Instant · Lv ' + ((U.meData.instant || {}).level || 5) + '+</span>' : '') + '</div><a class="btn btn-o btn-xs" href="#">' + (r.active ? 'Withdraw' : 'Unavailable') + '</a></div>';
+        }).join('') + '</div><div class="panel pad hidden" data-pick="' + c[0] + '" style="margin-top:10px"></div></div>');
       });
-      view.innerHTML = html;
-      $$('[data-rw]').forEach(function (t) {
-        $('a', t).onclick = function (e) {
-          e.preventDefault(); if (!me) return U.authModal('join');
-          $$('.wall').forEach(function (x) { x.classList.toggle('sel', x === t); });
-          picker(rewards.filter(function (r) { return r.id === t.getAttribute('data-rw'); })[0]);
-        };
-      });
+      html += box('Withdrawal History', U.table(['Date', 'Method', 'Points', 'Value', 'Status', 'Details'], w.map(function (x) { return '<tr><td>' + U.dt(x.requested) + '</td><td>' + esc(x.rewardName) + '</td><td>' + U.c(x.coins) + '</td><td>$' + x.usd.toFixed(2) + '</td><td>' + U.bd(x.status) + '</td><td>' + U.payRef(x) + '</td></tr>'; }), 'No withdrawals yet.'));
+      memPage('cashout', html);
+      $$('[data-rw]').forEach(function (t) { $('a', t).onclick = function (e) { e.preventDefault(); $$('.wall').forEach(function (x) { x.classList.toggle('sel', x === t); }); picker(rewards.filter(function (r) { return r.id === t.getAttribute('data-rw'); })[0]); }; });
     }).catch(fail);
   };
   function picker(r) {
     $$('[data-pick]').forEach(function (p) { p.classList.add('hidden'); p.innerHTML = ''; });
-    var box = $('[data-pick="' + r.category + '"]'); box.classList.remove('hidden');
-    var opts = r.denoms.length ? r.denoms : [1, 2, 5, 10].map(function (k) { return r.minCoins * k; }), sel = opts[0];
-    var ins = U.meData.instant || {}, insNote = '';
-    if (r.instant) insNote = me.level >= ins.level
-      ? '<p class="msg ok" style="margin-bottom:10px">&#9889; <b>Instant payout:</b> sent straight to your wallet in minutes — the transaction hash shows in Cash Out. (Up to $' + ins.maxUsd + ' per cashout.)</p>'
-      : '<p class="msg info" style="margin-bottom:10px">&#9889; Instant crypto payouts unlock at <b>level ' + ins.level + '</b> (you are level ' + me.level + '). Until then, crypto cashouts are reviewed and sent manually.</p>';
-    box.innerHTML = '<h3 style="margin-bottom:10px">' + esc(r.name) + '</h3>' + insNote + '<div class="denoms">' + opts.map(function (d) { return '<div class="denom" data-d="' + d + '"><b>' + U.usd(d) + '</b><span>' + U.c(d) + ' coins</span></div>'; }).join('') + '</div>' +
-      (r.denoms.length ? '' : '<div class="inl" style="margin-top:10px"><span class="muted">Custom amount (coins):</span><input type="number" id="camt" min="' + r.minCoins + '" step="1" style="width:140px"></div>') +
-      '<div class="cost"><div class="sum"><div class="kv"><span>Value</span><b id="cv"></b></div><div class="kv"><span>Fee</span><b>' + U.c(r.feeCoins) + ' coins</b></div><div class="kv" style="border:0"><span>Total cost</span><b class="y" id="ct"></b></div></div>' +
-      '<div class="f" style="flex:1;min-width:220px">' + (r.field ? '<label>' + esc(r.field) + '<input type="text" id="addr" required></label>' : '<span class="muted">Your code appears under Cash Out (and in your notifications).</span>') + '<p class="msg hidden" id="pm"></p></div>' +
-      '<button class="btn btn-g btn-lg" id="buy" type="button">Withdraw</button></div>';
-    function set(v) { sel = Number(v); $$('.denom', box).forEach(function (d) { d.classList.toggle('sel', Number(d.getAttribute('data-d')) === sel); }); $('#cv').textContent = U.c(sel) + ' coins (' + U.usd(sel) + ')'; $('#ct').textContent = U.c(sel + r.feeCoins) + ' coins'; }
-    $$('.denom', box).forEach(function (d) { d.onclick = function () { var c = $('#camt'); if (c) c.value = ''; set(d.getAttribute('data-d')); }; });
+    var bx = $('[data-pick="' + r.category + '"]'); bx.classList.remove('hidden');
+    var opts = r.denoms.length ? r.denoms : [1, 2, 5, 10].map(function (k) { return r.minCoins * k; }), sel = opts[0], ins = U.meData.instant || {};
+    var insNote = r.instant ? (me.level >= ins.level ? '<p class="msg ok" style="margin-bottom:8px">&#9889; Instant payout — sent to your wallet in minutes; the transaction hash shows below.</p>' : '<p class="msg info" style="margin-bottom:8px">&#9889; Instant crypto unlocks at level ' + ins.level + ' (you are level ' + me.level + '). Until then it is sent manually.</p>') : '';
+    bx.innerHTML = '<h3 style="margin-bottom:8px">' + esc(r.name) + '</h3>' + insNote + '<div class="denoms">' + opts.map(function (d) { return '<div class="denom" data-d="' + d + '"><b>' + U.usd(d) + '</b><span>' + U.c(d) + ' pts</span></div>'; }).join('') + '</div>' +
+      (r.denoms.length ? '' : '<div class="inl" style="margin-top:8px"><span class="muted">Custom (points):</span><input type="number" id="camt" min="' + r.minCoins + '" step="1" style="width:130px"></div>') +
+      '<div class="cost"><div class="sum"><div class="kv"><span>Value</span><b id="cv"></b></div><div class="kv"><span>Fee</span><b>' + U.c(r.feeCoins) + ' pts</b></div><div class="kv" style="border:0"><span>Total</span><b class="y" id="ct"></b></div></div>' +
+      '<div class="f" style="flex:1;min-width:200px">' + (r.field ? '<label>' + esc(r.field) + '<input type="text" id="addr" required></label>' : '<span class="muted">Your code appears in Withdrawal History.</span>') + '<p class="msg hidden" id="pm"></p></div>' +
+      '<button class="btn btn-o btn-lg" id="buy" type="button">Request Withdrawal</button></div>';
+    function set(v) { sel = Number(v); $$('.denom', bx).forEach(function (d) { d.classList.toggle('sel', Number(d.getAttribute('data-d')) === sel); }); $('#cv').textContent = U.usd(sel); $('#ct').textContent = U.c(sel + r.feeCoins) + ' pts'; }
+    $$('.denom', bx).forEach(function (d) { d.onclick = function () { var c = $('#camt'); if (c) c.value = ''; set(d.getAttribute('data-d')); }; });
     var ca = $('#camt'); if (ca) ca.oninput = function () { if (Number(ca.value)) set(ca.value); };
     set(sel);
     $('#buy').onclick = function () {
       var b = this, addr = $('#addr');
-      if (!confirm('Withdraw ' + U.usd(sel) + ' as ' + r.name + ' for ' + U.c(sel + r.feeCoins) + ' coins?')) return;
+      if (!confirm('Withdraw ' + U.usd(sel) + ' as ' + r.name + ' for ' + U.c(sel + r.feeCoins) + ' points?')) return;
       U.busy(b, true);
       api('withdraw', { reward: r.id, coins: sel, address: addr ? addr.value : '' }).then(function (x) {
-        U.me = me = x.user; U.paint(); location.hash = 'cashout';
-        var w = x.withdrawal, msg = w.txHash ? 'Sent! Transaction hash: ' + w.txHash : x.processing ? 'Sending now! The transaction hash will appear in Cash Out within a few minutes.' : x.instant ? 'Done! Your code is shown under Cash Out.' : 'Request sent! You\'ll get a notification when it\'s processed.' + (x.instantMsg ? ' (' + x.instantMsg + ')' : '');
-        setTimeout(function () { alert(msg); }, 60);
+        U.me = me = x.user; U.paint();
+        var w = x.withdrawal, msg = w.txHash ? 'Sent! Transaction hash: ' + w.txHash : x.processing ? 'Sending now! The transaction hash will appear in a few minutes.' : x.instant ? 'Done! Your code is in Withdrawal History.' : 'Request sent! You\'ll get a notification when it\'s paid.' + (x.instantMsg ? ' (' + x.instantMsg + ')' : '');
+        R.cashout(); setTimeout(function () { alert(msg); }, 60);
       }).catch(function (x) { U.busy(b, false); U.say('#pm', x.message); });
     };
-    box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    bx.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
-  // ---------- CASH OUT (history) ----------
-  R.cashout = function () {
-    if (needLogin('Cash Out')) return;
-    Promise.all([U.refreshMe(), api('myWithdrawals')]).then(function (res) {
-      var u = me = res[0], w = res[1], pend = w.filter(function (x) { return x.status === 'Pending' || x.status === 'Processing'; });
-      if (w.some(function (x) { return x.status === 'Processing'; })) timers.push(setInterval(function () {
-        api('syncMyPayouts').then(function (l) { if (!l.some(function (x) { return x.status === 'Processing'; })) R.cashout(); }).catch(function () {});
-      }, 20000));
-      view.innerHTML = head('Withdraw Rewards', '<a class="btn btn-g" href="#shop">Browse rewards</a>') +
-        ((U.meData.instant || {}).on ? '<p class="msg ' + (u.level >= U.meData.instant.level ? 'ok' : 'info') + '" style="margin-bottom:12px">&#9889; Instant crypto cashouts ' + (u.level >= U.meData.instant.level ? '<b>unlocked</b> — crypto rewards are sent automatically and show a transaction hash.' : 'unlock at <b>level ' + U.meData.instant.level + '</b>. You are level ' + u.level + '.') + '</p>' : '') +
-        '<div class="stats4" style="margin-top:0"><div class="panel"><b>' + U.c(u.balance) + '</b><span>Balance (coins)</span></div><div class="panel"><b>' + U.usd(u.balance) + '</b><span>Value</span></div><div class="panel"><b>' + pend.length + '</b><span>Pending</span></div><div class="panel"><b>' + w.filter(function (x) { return x.status === 'Paid'; }).length + '</b><span>Paid</span></div></div>' +
-        '<div class="sh">My withdrawals</div><div class="panel">' + U.table(['Date', 'Reward', 'Coins', 'Value', 'Status', 'Details'], w.map(function (x) {
-          return '<tr><td>' + U.dt(x.requested) + '</td><td>' + esc(x.rewardName) + '</td><td>' + U.c(x.coins) + '</td><td>$' + x.usd.toFixed(2) + '</td><td>' + U.bd(x.status) + '</td><td>' + U.payRef(x) + '</td></tr>';
-        }), 'No withdrawals yet. <a href="#shop">Pick a reward</a>') + '</div>';
-    }).catch(fail);
-  };
+  // =============== PUBLIC: proofs, contests, forum ===============
   R.proof = function () {
-    var st = U.stats;
-    if (!st) { api('publicStats').then(function (s) { U.stats = s; R.proof(); }).catch(fail); return; }
-    view.innerHTML = head('Proof of Payments') + '<div class="panel">' + U.table(['Date', 'Member', 'Method', 'Amount'], st.withdrawals.map(function (w) {
-      return '<tr><td>' + U.date(w.date) + '</td><td>' + esc(w.username) + '</td><td><img src="' + U.payIcon(w.rewardName) + '" alt="" style="width:20px;vertical-align:-5px"> ' + esc(w.rewardName) + '</td><td class="pos">$' + w.usd.toFixed(2) + '</td></tr>';
-    }), 'No payouts yet.') + '</div>';
+    function draw(st) {
+      var html = box('Payout Proofs', U.table(['Date', 'Member', 'Method', 'Amount'], st.withdrawals.map(function (w) { return '<tr><td>' + U.date(w.date) + '</td><td><img src="' + U.avImg(w.username) + '" alt="" style="width:20px;vertical-align:-5px;border-radius:2px"> ' + esc(w.username) + '</td><td><img src="' + U.payIcon(w.rewardName) + '" alt="" style="width:18px;vertical-align:-4px"> ' + esc(w.rewardName) + '</td><td class="pos">$' + w.usd.toFixed(2) + '</td></tr>'; }), 'No payouts yet.'), '<span class="muted">Total paid: <b class="g">$' + st.paidUsd.toFixed(2) + '</b></span>');
+      memPage('', html);
+    }
+    if (U.stats) draw(U.stats); else api('publicStats').then(function (s) { U.stats = s; draw(s); }).catch(fail);
   };
-
-  // ---------- ACCOUNT (profile) ----------
-  R.account = function (tab) {
-    if (needLogin('My Account')) return;
-    tab = tab || 'withdrawals';
-    Promise.all([U.refreshMe(), api('myOffers'), api('myWithdrawals')]).then(function (res) {
-      var u = me = res[0], o = res[1], w = res[2];
-      var link = U.siteBase() + 'index.html?ref=' + encodeURIComponent(u.refCode || u.username);
-      function kv(rows) { return rows.map(function (k) { return '<div class="kv"><span>' + k[0] + '</span><b>' + k[1] + '</b></div>'; }).join(''); }
-      var tabs = [['withdrawals', 'Withdrawals'], ['completed', 'Completed Offers'], ['held', 'Held Offers'], ['chargebacks', 'Chargebacks']];
-      var tables = {
-        withdrawals: U.table(['ID', 'Type', 'Coins', 'Status', 'Date', 'Payment Reference'], w.map(function (x) { return '<tr><td class="mono">' + esc(x.id.slice(-8)) + '</td><td>' + esc(x.rewardName) + '</td><td>' + U.c(x.coins) + '</td><td>' + U.bd(x.status) + '</td><td>' + U.date(x.requested) + '</td><td>' + U.payRef(x) + '</td></tr>'; }), 'No withdrawals yet.'),
-        completed: U.table(['Offer', 'Coins', 'Status', 'Date'], o.completed.map(function (x) { return '<tr><td>' + esc(x.description) + '</td><td>' + U.coin(x.amount) + '</td><td>' + U.bd(x.status) + '</td><td>' + U.dt(x.date) + '</td></tr>'; }), 'No completed offers yet.'),
-        held: U.table(['Offer', 'Coins', 'Status', 'Date'], o.held.map(function (x) { return '<tr><td>' + esc(x.description) + '</td><td>' + U.c(x.amount) + '</td><td>' + U.bd('Pending', 'On hold') + '</td><td>' + U.dt(x.date) + '</td></tr>'; }), 'No offers on hold.'),
-        chargebacks: U.table(['Offer', 'Coins', 'Date'], o.chargebacks.map(function (x) { return '<tr><td>' + esc(x.description) + '</td><td>' + U.coin(x.amount) + '</td><td>' + U.dt(x.date) + '</td></tr>'; }), 'No chargebacks. Nice!')
-      };
-      view.innerHTML = head('Your Profile') +
-        '<div class="g2"><div class="panel pad"><div class="inl" style="margin-bottom:8px">' + U.av(u.username) + '<div><h3>' + esc(u.username) + '</h3><span class="muted">Member since ' + U.date(u.joined) + '</span></div></div>' +
-          kv([['Balance', U.c(u.balance) + ' coins'], ['Total Earned', U.c(u.lifetime) + ' coins'], ['User ID', '<span class="mono">' + esc(u.id) + '</span>'], ['Email', esc(u.email)]]) + '</div>' +
-        '<div class="panel pad"><h3 style="text-align:center;margin-bottom:6px;color:#e3b341">Referral Program</h3>' +
-          kv([['Referred By', esc(u.referrer || 'No one')], ['Referral Earnings', U.c(o.referralEarned) + ' coins'], ['Users Referred', o.referred], ['Your Referral Code', esc(u.refCode)], ['Referral Percentage', (U.meData.referralPercent || 10) + '%']]) +
-          '<div class="inl" style="margin-top:8px"><input type="text" readonly value="' + esc(link) + '" id="rl"><button class="btn btn-g btn-xs" type="button" id="cp">Copy</button></div></div></div>' +
-        '<div class="panel pad" style="margin-top:12px"><div class="lvbar"><span>Level ' + u.level + '</span><small>Coins required for next level: <b class="y">' + U.c(Math.max(0, u.nextLevelAt - u.lifetime)) + '</b></small><span>Level ' + (u.level + 1) + '</span></div><div class="bar"><div style="width:' + u.levelPct + '%"></div></div></div>' +
-        '<div class="g2" style="margin-top:12px"><form class="panel pad f" id="pf"><h3>Profile settings</h3><label>Referral code<div class="inl"><input type="text" name="refCode" value="' + esc(u.refCode) + '" maxlength="20" style="flex:1"><button class="btn btn-b" type="submit">Set Code</button></div></label>' +
-          '<label class="switch"><input type="checkbox" id="hl"' + (u.hideLevel ? ' checked' : '') + '> Hide my level in chat</label><p class="msg hidden"></p></form>' +
-        '<form class="panel pad f" id="acc"><h3>Account settings</h3><label>Email<input type="email" name="email" value="' + esc(u.email) + '"></label><label>New password (optional)<input type="password" name="newPassword" autocomplete="new-password"></label>' +
-          '<label>Current password<input type="password" name="currentPassword" required autocomplete="current-password"></label><div><button class="btn btn-b" type="submit">Save changes</button></div><p class="msg hidden"></p></form></div>' +
-        '<div class="sh"><span class="tabs">' + tabs.map(function (t) { return '<button type="button" data-t="' + t[0] + '"' + (t[0] === tab ? ' class="on"' : '') + '>' + t[1] + '</button>'; }).join('') + '</span></div>' +
-        '<div class="panel">' + tables[tab] + '</div>';
-      $$('[data-t]').forEach(function (b) { b.onclick = function () { location.hash = 'account/' + b.getAttribute('data-t'); }; });
-      $('#cp').onclick = function () { $('#rl').select(); try { document.execCommand('copy'); this.textContent = 'Copied!'; } catch (e) {} };
-      $('#pf').onsubmit = function (e) {
-        e.preventDefault(); var m = $('.msg', this);
-        api('updateProfile', { refCode: this.refCode.value }).then(function (r) { U.me = me = r.user; R.account(tab); }).catch(function (x) { U.say(m, x.message); });
-      };
-      $('#hl').onchange = function () { var m = $('#pf .msg'); api('updateProfile', { hideLevel: this.checked }).then(function (r) { U.me = me = r.user; U.say(m, r.user.hideLevel ? 'Your level is hidden in chat.' : 'Your level is shown in chat.', 'ok'); }).catch(function (x) { U.say(m, x.message); }); };
-      $('#acc').onsubmit = function (e) {
-        e.preventDefault(); var f = this, b = $('button', f), m = $('.msg', f); U.busy(b, true);
-        api('updateAccount', U.fd(f)).then(function (r) { U.busy(b, false); U.me = me = r.user; f.currentPassword.value = f.newPassword.value = ''; U.say(m, 'Saved!', 'ok'); }).catch(function (x) { U.busy(b, false); U.say(m, x.message); });
-      };
+  R.contests = function (period) {
+    period = period || 'daily';
+    api('leaderboard', { period: period }).then(function (lb) {
+      var tabs = '<span class="tabs">' + [['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['alltime', 'Hall of Fame']].map(function (p) { return '<button type="button" data-p="' + p[0] + '"' + (p[0] === period ? ' class="on"' : '') + '>' + p[1] + '</button>'; }).join('') + '</span>';
+      var r = lb.rows;
+      function pod(x, cls) { return x ? '<div class="box pod ' + cls + '"><img src="' + U.avImg(x.username) + '" alt=""><h3>' + esc(x.username) + '</h3><div class="rk">#' + x.rank + ' · ' + U.usd(x.coins) + '</div>' + (x.prize ? '<div class="y" style="margin-top:4px">+' + U.c(x.prize) + ' pts prize</div>' : '') + '</div>' : '<div></div>'; }
+      memPage('contests', box('Contests &amp; Leaderboards', '<div class="bb">' + (period === 'alltime' ? '<p class="muted">All-time top earners.</p>' : '<p class="muted">Ends in <b class="y" id="lbt"></b>' + (lb.mine ? ' · You are <b class="g">#' + lb.mine.rank + '</b>' : '') + '. Only offer wall points count.</p>') +
+        (r.length ? '<div class="podium">' + pod(r[1], '') + pod(r[0], 'p1') + pod(r[2], '') + '</div>' : '') + '</div>' +
+        U.table(['#', 'Member', 'Earned', 'Prize'], r.map(function (x) { return '<tr><td>' + x.rank + '</td><td>' + esc(x.username) + '</td><td>' + U.usd(x.coins) + '</td><td>' + (x.prize ? '<span class="g">+' + U.c(x.prize) + '</span>' : '—') + '</td></tr>'; }), 'Nobody yet — complete an offer to take 1st place!'), tabs));
+      $$('[data-p]').forEach(function (b) { b.onclick = function () { location.hash = 'contests/' + b.getAttribute('data-p'); }; });
+      if (period !== 'alltime') { var t = function () { var el = $('#lbt'); if (el) el.textContent = U.dur(lb.end - Date.now()); }; t(); timers.push(setInterval(t, 1000)); }
     }).catch(fail);
   };
-
-  // ---------- FORUM (community board = full-page chat) ----------
   R.forum = function () {
     function draw(l) {
-      var box = $('#fbox'); if (!box) return;
-      box.innerHTML = l.slice().reverse().map(function (m) {
-        return '<div class="cm" style="padding:8px 0;border-bottom:1px solid var(--line)">' + U.av(m.username) + '<div style="min-width:0"><b>' + esc(m.username) + '</b> ' + (m.admin ? '<span class="role">Owner</span>' : (m.level ? U.lvl(m.level) : '')) +
-          ' <span class="muted">' + U.ago(m.date) + '</span><div>' + esc(m.message) + '</div></div></div>';
-      }).join('') || '<p class="muted">No posts yet. Start the conversation!</p>';
+      var bx = $('#fbox'); if (!bx) return;
+      bx.innerHTML = l.slice().reverse().map(function (m) { return '<div class="proofs"><div class="pr"><img src="' + U.avImg(m.username) + '" alt=""><div style="min-width:0"><b>' + esc(m.username) + '</b> ' + (m.admin ? '<span class="role">Admin</span>' : (m.level ? U.lvl(m.level) : '')) + ' <span class="muted">' + U.ago(m.date) + '</span><div>' + esc(m.message) + '</div></div></div></div>'; }).join('') || '<p class="muted pad">No posts yet. Start the conversation!</p>';
     }
-    view.innerHTML = head('Community Forum') + '<div class="panel pad">' +
-      (me ? '<form class="inl" id="ff" style="margin-bottom:10px"><input type="text" maxlength="200" placeholder="Share a tip, ask a question..." style="flex:1"><button class="btn btn-g" type="submit">Post</button></form>' : '<p class="muted">Log in to post. Be friendly — no begging, spam or referral links.</p>') +
-      '<div id="fbox"><p class="muted">Loading...</p></div></div>';
+    memPage('forum', box('Forums &amp; Chat', (me ? '<form class="inl bb" id="ff"><input type="text" maxlength="200" placeholder="Share a tip, ask a question..." style="flex:1"><button class="btn btn-g" type="submit">Post</button></form>' : '<p class="bb muted">Log in to post. Be friendly — no begging, spam or referral links.</p>') + '<div id="fbox"><p class="muted pad">Loading...</p></div>'));
     var f = $('#ff'); if (f) f.onsubmit = function (e) { e.preventDefault(); var i = $('input', f); if (!i.value.trim()) return; api('chatSend', { message: i.value }).then(function (l) { i.value = ''; draw(l); }).catch(U.err); };
     api('chatList').then(draw).catch(fail);
     timers.push(setInterval(function () { if (!document.hidden) api('chatList').then(draw).catch(function () {}); }, 15000));
   };
 
-  // ---------- HELP ----------
+  // =============== ACCOUNT ===============
+  R.account = function (tab) {
+    if (needLogin('My Account')) return;
+    tab = tab || 'withdrawals';
+    Promise.all([U.refreshMe(), api('myOffers'), api('myWithdrawals')]).then(function (res) {
+      var u = me = res[0], o = res[1], w = res[2];
+      function kv(rows) { return rows.map(function (k) { return '<div class="kv"><span>' + k[0] + '</span><b>' + k[1] + '</b></div>'; }).join(''); }
+      var tabs = [['withdrawals', 'Withdrawals'], ['completed', 'Completed Offers'], ['held', 'Held Offers'], ['chargebacks', 'Chargebacks']];
+      var tables = {
+        withdrawals: U.table(['ID', 'Method', 'Points', 'Status', 'Date', 'Reference'], w.map(function (x) { return '<tr><td class="mono">' + esc(x.id.slice(-8)) + '</td><td>' + esc(x.rewardName) + '</td><td>' + U.c(x.coins) + '</td><td>' + U.bd(x.status) + '</td><td>' + U.date(x.requested) + '</td><td>' + U.payRef(x) + '</td></tr>'; }), 'No withdrawals yet.'),
+        completed: U.table(['Offer', 'Points', 'Status', 'Date'], o.completed.map(function (x) { return '<tr><td>' + esc(x.description) + '</td><td>' + U.coin(x.amount) + '</td><td>' + U.bd(x.status) + '</td><td>' + U.dt(x.date) + '</td></tr>'; }), 'No completed offers yet.'),
+        held: U.table(['Offer', 'Points', 'Status', 'Date'], o.held.map(function (x) { return '<tr><td>' + esc(x.description) + '</td><td>' + U.c(x.amount) + '</td><td>' + U.bd('Pending', 'On hold') + '</td><td>' + U.dt(x.date) + '</td></tr>'; }), 'No offers on hold.'),
+        chargebacks: U.table(['Offer', 'Points', 'Date'], o.chargebacks.map(function (x) { return '<tr><td>' + esc(x.description) + '</td><td>' + U.coin(x.amount) + '</td><td>' + U.dt(x.date) + '</td></tr>'; }), 'No chargebacks. Nice!')
+      };
+      memPage('account', '<div class="two">' + box('Profile', '<div class="bb">' + kv([['Username', esc(u.username)], ['Balance', U.usd(u.balance) + ' (' + U.c(u.balance) + ' pts)'], ['Total earned', U.c(u.lifetime) + ' pts'], ['Member since', U.date(u.joined)], ['Referred by', esc(u.referrer || '—')], ['User ID', '<span class="mono">' + esc(u.id) + '</span>']]) +
+          '<div style="margin-top:8px"><div class="inl" style="justify-content:space-between"><b class="y">Level ' + u.level + '</b><span class="muted">' + U.c(Math.max(0, u.nextLevelAt - u.lifetime)) + ' pts to level ' + (u.level + 1) + '</span></div><div class="bar" style="margin-top:4px"><div style="width:' + u.levelPct + '%"></div></div></div></div>') +
+        box('Referral Program', '<div class="bb">' + kv([['Referral code', esc(u.refCode)], ['Users referred', o.referred], ['Referral earnings', U.c(o.referralEarned) + ' pts'], ['Commission', (U.meData.referralPercent || 10) + '%']]) +
+          '<form class="f" id="pf" style="margin-top:8px"><label>Change referral code<div class="inl"><input type="text" name="refCode" value="' + esc(u.refCode) + '" maxlength="20" style="flex:1"><button class="btn btn-b btn-xs" type="submit">Set</button></div></label>' +
+          '<label class="switch"><input type="checkbox" id="hl"' + (u.hideLevel ? ' checked' : '') + '> Hide my level in chat</label><p class="msg hidden"></p></form></div>') + '</div>' +
+        box('Account Settings', '<form class="f bb" id="acc"><div class="g3"><label>Email<input type="email" name="email" value="' + esc(u.email) + '"></label><label>New password (optional)<input type="password" name="newPassword" autocomplete="new-password"></label><label>Current password<input type="password" name="currentPassword" required autocomplete="current-password"></label></div><div class="inl"><button class="btn btn-b" type="submit">Save Changes</button><p class="msg hidden"></p></div></form>') +
+        box('History', tables[tab], '<span class="tabs">' + tabs.map(function (t) { return '<button type="button" data-t="' + t[0] + '"' + (t[0] === tab ? ' class="on"' : '') + '>' + t[1] + '</button>'; }).join('') + '</span>'));
+      $$('[data-t]').forEach(function (b) { b.onclick = function () { location.hash = 'account/' + b.getAttribute('data-t'); }; });
+      $('#pf').onsubmit = function (e) { e.preventDefault(); var m = $('.msg', this); api('updateProfile', { refCode: this.refCode.value }).then(function (r) { U.me = me = r.user; R.account(tab); }).catch(function (x) { U.say(m, x.message); }); };
+      $('#hl').onchange = function () { var m = $('#pf .msg'); api('updateProfile', { hideLevel: this.checked }).then(function (r) { U.me = me = r.user; U.say(m, r.user.hideLevel ? 'Level hidden in chat.' : 'Level shown in chat.', 'ok'); }).catch(function (x) { U.say(m, x.message); }); };
+      $('#acc').onsubmit = function (e) { e.preventDefault(); var f = this, b = $('button', f), m = $('.msg', f); U.busy(b, true); api('updateAccount', U.fd(f)).then(function (r) { U.busy(b, false); U.me = me = r.user; f.currentPassword.value = f.newPassword.value = ''; U.say(m, 'Saved!', 'ok'); }).catch(function (x) { U.busy(b, false); U.say(m, x.message); }); };
+    }).catch(fail);
+  };
+
+  // =============== SUPPORT / HELP ===============
   var HELP = {
-    earning: ['Earning Coins', [
-      ['How do I earn coins?', 'Open Offerwalls (or Surveys / Play Games) and pick a wall. Complete surveys, install and play apps or games, or do small tasks — each one shows how many coins it pays. You can also claim the Daily Check-in faucet, vote in the daily poll, redeem promo codes, win contests and refer friends.'],
-      ['Why are my coins on hold?', 'Some networks hold bigger offers for a few days to check for fraud. They show under Your Profile → Held Offers and are added automatically once approved.'],
-      ['Why didn\'t my coins credit?', 'Most offers credit within minutes, some take up to 24 hours. Follow every step, use a new account for app offers, and turn off ad-blockers and VPNs. Still missing? See Contacting Offerwalls.'],
-      ['Why do I not get any surveys?', 'Surveys depend on your country, age and profile answers. Fill out the profile questions inside each survey wall honestly — screening out is normal, so try several walls.']]],
-    withdrawing: ['Withdrawing Coins', [
-      ['How do I withdraw?', 'Go to Shop, pick a reward, choose an amount and press Withdraw. The coins (plus any fee) leave your balance straight away.'],
-      ['How long does it take?', 'Gift cards in stock are delivered instantly. Crypto and PayPal are usually sent within a few hours (max 48h). You get a notification when it\'s done.'],
-      ['Why was my withdrawal denied?', 'Usually because of multiple accounts, VPN/proxy use or reversed offers. Denied coins go back to your balance unless fraud was found.']]],
-    website: ['Website Issues', [
-      ['The page isn\'t loading', 'Refresh (Ctrl+F5 on a computer, pull down on a phone), turn off ad-blockers for this site and try another browser.'],
-      ['I forgot my password', 'Send a message in Contacting Support with your username and email — we\'ll reset it.']]],
-    offerwalls: ['Contacting Offerwalls', [
-      ['How do I contact an offerwall?', 'Open the offerwall and look for its Support / Help / Missing Reward button. Send your User ID (shown on Your Profile) and proof, such as a screenshot of the completed step. Only the offerwall can see your completion.']]],
-    support: ['Contacting Support', []],
-    terms: ['Terms of Service', [['Terms', 'TEMPLATE — replace [BRACKETED] text before launch. You must be 16+. One account per person, household and device. VPNs, proxies, bots and fake information lead to a ban and loss of coins. Coins have no cash value until redeemed; we may change rates, rewards and minimums. Reversed offers (chargebacks) are removed from your balance. We may review, hold or deny withdrawals if we suspect fraud. Offers are provided by third-party networks. Contact: [YOUR EMAIL] · [YOUR COMPANY].']]],
-    privacy: ['Privacy Policy', [['Privacy', 'We store your username, email, a salted hash of your password, your earnings and payout details to run your account and pay you. Offerwalls receive your user ID, never your email. We never sell your data. Email [YOUR EMAIL] to export or delete it.']]]
+    earning: ['Earning Points', [
+      ['How do I earn?', 'Pick an offer wall (Surveys, Paid-To-Click, Videos, Games or Offers) and complete offers — each shows how many points it pays. You can also claim the hourly faucet, vote in the daily poll, finish the Daily Goal, redeem promo codes, win contests and refer friends.'],
+      ['Why are my points on hold?', 'Some networks hold bigger offers for a few days to check for fraud. They show under My Account → Held Offers and are added automatically once approved.'],
+      ['Why didn\'t my offer credit?', 'Most offers credit within minutes, some take up to 24 hours. Follow every step, use a new account for app offers, and turn off ad-blockers and VPNs. Still missing? See Contacting Offer Walls.'],
+      ['Why don\'t I get surveys?', 'Surveys depend on your country, age and profile answers. Answer profile questions honestly — screening out is normal, so try several survey walls.']]],
+    withdrawing: ['Cashing Out', [
+      ['How do I cash out?', 'Go to Cashout / Withdraw, pick a method, choose an amount and press Request Withdrawal. The points (plus any fee) leave your balance straight away.'],
+      ['How long does it take?', 'Gift cards in stock are delivered instantly. PayPal and crypto are usually sent within 24 hours.'],
+      ['Why was my withdrawal denied?', 'Usually because of multiple accounts, VPN/proxy use or reversed offers. Denied points go back to your balance unless fraud was found.']]],
+    offerwalls: ['Contacting Offer Walls', [['How do I contact an offer wall?', 'Open the offer wall and use its Support / Missing Reward button. Send your User ID (shown in My Account) and proof such as a screenshot. Only the offer wall can see your completion.']]],
+    support: ['Contact Support', []],
+    terms: ['Terms of Service', [['Terms', 'TEMPLATE — replace [BRACKETED] text before launch. You must be 16+. One account per person, household and device. VPNs, proxies, bots and fake information lead to a ban and loss of points. Points have no cash value until redeemed; we may change rates, rewards and minimums. Reversed offers (chargebacks) are removed from your balance. We may review, hold or deny withdrawals if we suspect fraud. Contact: [YOUR EMAIL] · [YOUR COMPANY].']]],
+    privacy: ['Privacy Policy', [['Privacy', 'We store your username, email, a salted hash of your password, your earnings and payout details to run your account and pay you. Offer walls receive your user ID, never your email. We never sell your data. Email [YOUR EMAIL] to export or delete it.']]]
   };
   R.help = function (topic, qi) {
     if (topic === 'faq') topic = 'earning';
     topic = HELP[topic] ? topic : 'earning'; qi = Number(qi) || 0;
     var t = HELP[topic], q = t[1][qi] || t[1][0];
-    var body = topic === 'support' ? '<h3 style="margin-bottom:6px">Contacting Support</h3><p class="muted">Missing offer coins? Contact the offerwall first — only they can see your completion. For anything else, write to us:</p>' +
-        '<form class="f" id="sform"><div class="g2"><input type="text" name="name" placeholder="Your name" required value="' + esc(me ? me.username : '') + '"><input type="email" name="email" placeholder="Email" required value="' + esc(me ? me.email : '') + '"></div>' +
-        '<select name="subject"><option>Missing coins</option><option>Withdrawal question</option><option>Account / login</option><option>Report a user</option><option>Other</option></select><textarea name="message" rows="5" placeholder="How can we help?" required></textarea>' +
-        '<div><button class="btn btn-g" type="submit">Send message</button></div><p class="msg hidden"></p></form>'
-      : (t[1].length > 1 ? '<div class="qbtns">' + t[1].map(function (x, i) { return '<button type="button" data-q="' + i + '"' + (i === qi ? ' class="on"' : '') + '>' + esc(x[0]) + '</button>'; }).join('') + '</div>' : '<h3 style="margin-bottom:6px">' + esc(q[0]) + '</h3>') +
-        '<p style="line-height:1.7">' + esc(q[1]) + '</p>';
-    view.innerHTML = head('Help') + '<div class="help"><div class="panel menu">' + Object.keys(HELP).map(function (k) { return '<button type="button" data-h="' + k + '"' + (k === topic ? ' class="on"' : '') + '>' + HELP[k][0] + '</button>'; }).join('') + '</div>' +
-      '<div class="panel pad">' + body + '</div></div>';
+    var body = topic === 'support' ? '<p class="muted">Missing offer points? Contact the offer wall first. For anything else, write to us:</p><form class="f" id="sform"><div class="g2"><input type="text" name="name" placeholder="Your name" required value="' + esc(me ? me.username : '') + '"><input type="email" name="email" placeholder="Email" required value="' + esc(me ? me.email : '') + '"></div>' +
+        '<select name="subject"><option>Missing points</option><option>Withdrawal question</option><option>Account / login</option><option>Report a user</option><option>Other</option></select><textarea name="message" rows="5" placeholder="How can we help?" required></textarea><div><button class="btn btn-g" type="submit">Send Message</button></div><p class="msg hidden"></p></form>'
+      : (t[1].length > 1 ? '<div class="qbtns">' + t[1].map(function (x, i) { return '<button type="button" data-q="' + i + '"' + (i === qi ? ' class="on"' : '') + '>' + esc(x[0]) + '</button>'; }).join('') + '</div>' : '') + '<p style="line-height:1.7">' + esc(q[1]) + '</p>';
+    var html = '<div class="help"><div class="box menu">' + Object.keys(HELP).map(function (k) { return '<button type="button" data-h="' + k + '"' + (k === topic ? ' class="on"' : '') + '>' + HELP[k][0] + '</button>'; }).join('') + '</div>' + box(esc(t[0]), '<div class="bb">' + body + '</div>') + '</div>';
+    memPage('', html);
     $$('[data-h]').forEach(function (b) { b.onclick = function () { location.hash = 'help/' + b.getAttribute('data-h'); }; });
     $$('[data-q]').forEach(function (b) { b.onclick = function () { location.hash = 'help/' + topic + '/' + b.getAttribute('data-q'); }; });
-    var f = $('#sform'); if (f) f.onsubmit = function (e) {
-      e.preventDefault(); var b = $('button', f), m = $('.msg', f); U.busy(b, true);
-      api('contact', U.fd(f)).then(function () { U.busy(b, false); f.message.value = ''; U.say(m, 'Sent! We usually reply within 24 hours by email.', 'ok'); }).catch(function (x) { U.busy(b, false); U.say(m, x.message); });
-    };
+    var f = $('#sform'); if (f) f.onsubmit = function (e) { e.preventDefault(); var b = $('button', f), m = $('.msg', f); U.busy(b, true); api('contact', U.fd(f)).then(function () { U.busy(b, false); f.message.value = ''; U.say(m, 'Sent! We usually reply within 24 hours by email.', 'ok'); }).catch(function (x) { U.busy(b, false); U.say(m, x.message); }); };
   };
 })();

@@ -1,4 +1,4 @@
-/* CashBlitz shared UI: helpers + frame (header, icon nav, sidebar, chat, payouts, ticker, notifications, login modal) */
+/* CashBlitz shared UI: helpers + 2009 frame (header stats, nav, member sidebar, shoutbox, notifications, login modal) */
 (function () {
   var U = CB.ui = {};
   var CFG = window.CB_CONFIG || {};
@@ -77,33 +77,43 @@
   };
   var SVG = U.svg = { bell: I.bell, out: I.out, help: I.help, chat: I.chat, shield: I.shield, earn: I.coins, shop: I.cart, leaders: I.trophy, profile: I.user, home: I.home, survey: I.survey, drop: I.drop };
 
-  // ---------- frame ----------
-  var NAV = [['home', 'Home', I.home], ['surveys', 'Surveys', I.survey], ['offerwalls', 'Offerwalls', I.list], ['games', 'Play Games', I.games], ['contests', 'Contests', I.trophy], ['shop', 'Shop', I.cart], ['cashout', 'Cash Out', I.wallet], ['forum', 'Forum', I.chat]];
-  var SIDE = [['earn', 'Earn Coins', I.coins], ['checkin', 'Daily Check-in', I.check], ['offerwalls', 'Offerwalls', I.list], ['promo', 'Promo Codes', I.tag], ['refer', 'Refer Friends', I.users], ['cashout', 'Withdraw Rewards', I.wallet], ['help', 'Help & Support', I.help]];
-  var MNAV = [['home', 'Home', I.home], ['earn', 'Earn', I.coins], ['checkin', 'Check-in', I.check], ['shop', 'Shop', I.cart], ['account', 'Account', I.user]];
+  // ---------- 2009 frame ----------
+  var NAV = [['home', 'Home'], ['earn', 'Earn Cash'], ['offerwalls', 'Offer Walls'], ['surveys', 'Surveys'], ['proof', 'Payout Proofs'], ['forum', 'Forums'], ['help', 'Support']];
+  var MNAV = [['home', 'Home', I.home], ['earn', 'Earn', I.coins], ['cashout', 'Cashout', I.wallet], ['forum', 'Forum', I.chat], ['account', 'Account', I.user]];
+  var SIDE = [['dashboard', 'Dashboard', I.home], ['earn', 'Earn Money', I.coins, [['surveys', 'Daily Surveys', I.survey], ['offerwalls', 'Offer Walls', I.list], ['quests', 'Paid-To-Click (PTC)', I.link], ['videos', 'Watch Videos', I.games], ['checkin', 'Daily Bonus & Faucet', I.check], ['promo', 'Promo Codes', I.tag]]],
+    ['refer', 'Referrals', I.users, [['refer', 'Referral Link & Banners', I.link], ['referrals', 'My Referrals', I.users]]], ['cashout', 'Cashout / Withdraw', I.wallet], ['contests', 'Contests', I.trophy], ['account', 'My Account', I.user], ['forum', 'Forum & Chat', I.chat]];
   U.home = /admin\.html$/.test(location.pathname) ? 'index.html' : '';
   function L(h) { return U.home + '#' + h; }
   U.L = L;
+  U.avImg = function (name) { name = String(name || '?'); var h = 0; for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 997; return 'images/av-' + (h % 6) + '.svg'; };
   U.frame = function (active) {
-    var name = CFG.SITE_NAME || 'CashBlitz';
-    U.$('#hdr').innerHTML = '<div class="hdr"><a class="logo" href="' + L('home') + '"><img src="images/logo.svg" alt="' + U.esc(name) + ' — Earning Made Easy"></a>' +
-      '<div class="hstats"><span class="it only-user"><span class="bal-label">Balance:</span> <b><span data-u="balance">0</span> Coins</b></span><span class="sep only-user"></span>' +
-      '<span class="it online">' + I.users + 'Online: <b id="hon">—</b></span><span class="sep"></span>' +
-      '<span class="it only-guest">User: <a class="btn-user" href="#" data-auth="join">Guest / Login / Register</a></span>' +
-      '<span class="it only-user umenu"><a href="' + L('account') + '" id="tav" title="My account"></a><span class="ib" id="bell" title="Notifications">' + I.bell + '<b class="hidden" id="bellc"></b></span>' +
-      (U.me && U.me.role === 'admin' ? '<a class="ib" href="admin.html" title="Admin panel">' + I.shield + '</a>' : '') + '<span class="ib" id="logout" title="Logout">' + I.out + '</span></span></div></div>' +
-      '<nav class="nav">' + NAV.map(function (n) { return '<a href="' + L(n[0]) + '" data-nav="' + n[0] + '">' + n[2] + n[1] + '</a>'; }).join('') + '</nav>' +
-      '<div class="strip" id="strip"><div><span class="muted" style="padding:6px">Loading live earnings...</span></div></div>';
+    var name = CFG.SITE_NAME || 'CashBlitz', admin = document.body.classList.contains('page-admin');
+    U.$('#hdr').innerHTML = '<div class="hdr"><a class="logo" href="' + L('home') + '"><img src="images/logo.svg" alt="' + U.esc(name) + ' — Earn Cash &amp; Points Instantly"></a>' +
+      '<div class="hright"><div class="hstats">Members Online: <b id="hs1">—</b><span class="sep">|</span>Total Paid: <b id="hs2">—</b><span class="sep">|</span>Offers Completed: <b id="hs3">—</b></div>' +
+      '<div class="huser only-user"><span class="bal">Balance: <b data-u="usd">$0.00</b> <span class="muted">(<span data-u="balance">0</span> pts)</span></span>' +
+      '<span class="ib" id="bell" title="Notifications">' + I.bell + '<b class="hidden" id="bellc"></b></span>' + (U.me && U.me.role === 'admin' ? '<a class="ib" href="admin.html" title="Admin panel">' + I.shield + '</a>' : '') +
+      '<span class="ib" id="logout" title="Logout">' + I.out + '</span></div></div></div>' +
+      '<nav class="nav">' + NAV.map(function (n) { return '<a href="' + L(n[0]) + '" data-nav="' + n[0] + '">' + n[1] + '</a>'; }).join('') + '<span class="sp"></span>' +
+      '<span class="nb only-guest"><a class="btn btn-g btn-xs" href="#" data-auth="join">Register for Free</a><a class="btn btn-k btn-xs" href="#" data-auth="login">Login</a></span>' +
+      '<span class="nb only-user"><a class="btn btn-y btn-xs" href="' + L('dashboard') + '">Dashboard</a><a class="btn btn-o btn-xs" href="' + L('cashout') + '">Cash Out</a></span></nav>';
     var m = U.$('#mnav'); if (m) m.innerHTML = MNAV.map(function (n) { return '<a href="' + L(n[0]) + '" data-nav="' + n[0] + '">' + n[2] + n[1] + '</a>'; }).join('');
-    var ls = U.$('#lside'); if (ls) ls.innerHTML = SIDE.map(function (n) { return '<a href="' + L(n[0]) + '" data-nav="' + n[0] + '">' + n[2] + n[1] + '</a>'; }).join('');
-    U.$('#ftr').innerHTML = '<div class="foot"><a href="' + L('help/terms') + '">Terms</a> · <a href="' + L('help/privacy') + '">Privacy</a> · <a href="' + L('help/support') + '">Support</a> · <a href="' + L('proof') + '">Proof of Payments</a><br>&copy; ' + new Date().getFullYear() + ' ' + U.esc(name) + '. All rights reserved.' +
+    U.$('#ftr').innerHTML = '<div class="foot">&copy; 2009 ' + U.esc(name) + ' &bull; <a href="' + L('help/terms') + '">Terms</a> &bull; <a href="' + L('help/privacy') + '">Privacy</a> &bull; <a href="' + L('help/support') + '">Support</a> &bull; <a href="' + L('proof') + '">Payout Proofs</a> &bull; All Rights Reserved' +
       (CB.isLive ? '' : '<br><b class="y">DEMO MODE</b> — data is saved in this browser only. <a href="#" id="reset-demo">Reset demo data</a>') + '</div>';
     var lo = U.$('#logout'); if (lo) lo.onclick = function () { CB.api('logout').catch(function () {}).then(function () { CB.token(''); location.href = 'index.html'; }); };
     U.$$('[data-auth]').forEach(function (x) { x.onclick = function (e) { e.preventDefault(); U.authModal(x.getAttribute('data-auth')); }; });
     var rd = U.$('#reset-demo'); if (rd) rd.onclick = function (e) { e.preventDefault(); if (confirm('Wipe all demo data and start fresh?')) { CB.resetDemo(); location.href = 'index.html'; } };
     var bl = U.$('#bell'); if (bl) bl.onclick = toggleBell;
-    U.nav(active); U.paint(); stats(); chat();
+    U.nav(active); U.paint(); stats();
     if (U.me) CB.api('notifications').then(function (l) { U.notes = l; var seen = Number(localStorage.getItem('cb_seen') || 0), n = l.filter(function (x) { return x.date > seen; }).length; if (n) { U.$('#bellc').textContent = n; U.$('#bellc').classList.remove('hidden'); } }).catch(function () {});
+  };
+  /* Member sidebar (user card + menu), used by member pages */
+  U.memSide = function (active) {
+    var u = U.me;
+    return '<aside class="box side"><div class="ucard"><img src="' + U.avImg(u.username) + '" alt=""><div><b>' + U.esc(u.username) + '</b><span>' + (u.role === 'admin' ? 'Administrator' : 'Level ' + u.level + ' Member') + '</span></div></div><nav class="smenu">' +
+      SIDE.map(function (n) {
+        return '<a href="' + L(n[0]) + '" data-snav="' + n[0] + '"' + (n[0] === active ? ' class="on"' : '') + '>' + n[2] + n[1] + '</a>' +
+          (n[3] ? n[3].map(function (s) { return '<a class="sub' + (s[0] === active ? ' on' : '') + '" href="' + L(s[0]) + '">' + s[2] + s[1] + '</a>'; }).join('') : '');
+      }).join('') + '</nav></aside>';
   };
   U.nav = function (active) { U.$$('[data-nav]').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-nav') === active); }); };
   U.paint = function () {
@@ -112,82 +122,52 @@
     document.body.classList.toggle('is-admin', !!u && u.role === 'admin');
     if (!u) return;
     U.$$('[data-u=balance]').forEach(function (el) { el.textContent = U.c(u.balance); });
-    var t = U.$('#tav'); if (t) t.innerHTML = U.av(u.username, u.level);
+    U.$$('[data-u=usd]').forEach(function (el) { el.textContent = U.usd(u.balance); });
   };
   function toggleBell() {
     var old = U.$('.drop'); if (old) { old.remove(); return; }
     var l = U.notes || [], d = document.createElement('div'); d.className = 'drop';
     d.innerHTML = l.length ? l.map(function (n) { return '<div class="n"><b>' + U.esc(n.title) + '<span>' + U.ago(n.date) + '</span></b>' + U.esc(n.text) + '</div>'; }).join('') : '<div class="n">No notifications yet.</div>';
-    U.$('.umenu').appendChild(d); d.onclick = function (ev) { ev.stopPropagation(); };
+    U.$('.huser').appendChild(d); d.onclick = function (ev) { ev.stopPropagation(); };
     try { localStorage.setItem('cb_seen', String(Date.now())); } catch (x) {}
     U.$('#bellc').classList.add('hidden');
   }
   document.addEventListener('click', function (e) { var d = U.$('.drop'); if (d && !e.target.closest('#bell')) d.remove(); });
 
-  // ---------- stats, payouts, ticker ----------
-  var PAYICON = { ltc: 'ltc', sol: 'sol', doge: 'doge', btc: 'btc', paypal: 'paypal', amazon: 'amazon', steam: 'steam', roblox: 'roblox', visa: 'visa' };
+  // ---------- public stats (header numbers) ----------
   U.payIcon = function (name) {
     var n = String(name || '').toLowerCase(), k = 'paypal';
-    Object.keys(PAYICON).forEach(function (x) { if (n.indexOf(x === 'btc' ? 'bitcoin' : x === 'ltc' ? 'litecoin' : x === 'sol' ? 'solana' : x === 'doge' ? 'doge' : x) >= 0) k = x; });
+    [['bitcoin', 'btc'], ['litecoin', 'ltc'], ['solana', 'sol'], ['doge', 'doge'], ['amazon', 'amazon'], ['steam', 'steam'], ['roblox', 'roblox'], ['visa', 'visa'], ['paypal', 'paypal']].forEach(function (x) { if (n.indexOf(x[0]) >= 0) k = x[1]; });
     return 'images/pay-' + k + '.svg';
   };
   function stats() {
     CB.api('publicStats').then(function (st) {
       U.cpd = st.coinsPerDollar; U.stats = st;
-      var on = U.$('#hon'); if (on) on.textContent = U.c(st.online);
-      var sp = U.$('#strip');
-      if (sp) { var chips = st.feed.map(function (f) { return '<div class="chip">' + U.av(f.username) + '<span><small>' + U.esc(f.what) + '</small><b>' + U.esc(f.username) + '</b></span><em>' + U.c(f.coins) + '</em></div>'; }).join('');
-        sp.innerHTML = '<div>' + (chips ? chips + chips : '<span class="muted" style="padding:6px">No earnings yet today — be the first!</span>') + '</div>'; }
-      var pi = U.$('#payicons'); if (pi) pi.innerHTML = st.rewards.slice(0, 10).map(function (r) { return '<img src="' + U.payIcon(r.name) + '" alt="' + U.esc(r.name) + '" title="' + U.esc(r.name) + '">'; }).join('');
-      var pr = U.$('#payrows'); if (pr) pr.innerHTML = st.withdrawals.slice(0, 5).map(function (w) { return '<div><span><b>' + U.esc(w.username) + '</b> · ' + U.esc(w.rewardName.replace(/ \(.*\)| Gift Card| Cash/g, '')) + '</span><em>$' + w.usd.toFixed(2) + '</em></div>'; }).join('');
-      var tk = U.$('#ticker');
-      if (tk) {
-        var items = st.withdrawals.map(function (w) { return '<span><img src="' + U.payIcon(w.rewardName) + '" alt=""><b>' + U.esc(w.username) + '</b> withdrew <em>$' + w.usd.toFixed(2) + '</em> ' + U.esc(w.rewardName.replace(/ \(.*\)| Gift Card| Cash/g, '')) + '</span>'; })
-          .concat(st.feed.slice(0, 10).map(function (f) { return '<span><b>' + U.esc(f.username) + '</b> earned <em>' + U.c(f.coins) + ' coins</em> on ' + U.esc(f.what) + '</span>'; }));
-        tk.innerHTML = items.join(' • ') || '<span>Be the first to cash out today!</span>';
-      }
+      var a = U.$('#hs1'), b = U.$('#hs2'), c = U.$('#hs3');
+      if (a) a.textContent = U.c(st.online); if (b) b.textContent = '$' + U.c(st.paidUsd); if (c) c.textContent = U.c(st.completedOffers);
       if (U.onStats) U.onStats(st);
     }).catch(function (e) {
-      var b = document.createElement('p'); b.className = 'msg err'; b.style.marginTop = '10px'; b.innerHTML = '<b>Backend error:</b> ' + U.esc(e.message); U.$('#hdr').appendChild(b);
+      var b2 = document.createElement('p'); b2.className = 'msg err'; b2.style.margin = '8px 12px'; b2.innerHTML = '<b>Backend error:</b> ' + U.esc(e.message); U.$('#hdr').appendChild(b2);
     });
   }
 
-  // ---------- community chat ----------
-  var chatIds = '', chatTab = 'chat';
-  var RULES = ['Be respectful — no harassment, hate or threats.', 'No begging for coins or referrals.', 'No spam, flooding or advertising other sites.', 'No sharing personal info (yours or anyone else\'s).', 'English only in the main chat.', 'Staff decisions are final. Breaking rules = mute or ban.'];
-  function chat() {
-    var c = U.$('#chatbox'); if (!c) return;
-    c.innerHTML = '<div class="ctabs"><button type="button" data-ct="chat" class="on">' + I.chat + 'Chat</button><button type="button" data-ct="rules">Rules</button><button type="button" data-ct="support">' + I.help + 'Support</button></div>' +
-      '<div class="chat" id="chat"><span class="muted">Loading...</span></div>' +
-      (U.me ? '<form class="chatf" id="chatf"><input type="text" maxlength="200" placeholder="Type message here..." aria-label="Chat message"><button class="btn btn-k" type="submit">Send</button></form>'
-        : '<div class="chatf" id="chatf"><a class="btn btn-g btn-blk" href="#" data-auth="login">Login to chat</a></div>');
-    U.$$('[data-ct]', c).forEach(function (b) { b.onclick = function () { chatTab = b.getAttribute('data-ct'); U.$$('[data-ct]', c).forEach(function (x) { x.classList.toggle('on', x === b); }); drawTab(); }; });
-    var la = U.$('[data-auth]', c); if (la) la.onclick = function (e) { e.preventDefault(); U.authModal('login'); };
-    var f = U.$('form#chatf'); if (f) f.onsubmit = function (e) {
-      e.preventDefault(); var i = U.$('input', f); if (!i.value.trim()) return;
-      CB.api('chatSend', { message: i.value }).then(function (l) { i.value = ''; drawChat(l, true); }).catch(U.err);
-    };
-    drawTab(); setInterval(function () { if (!document.hidden && chatTab === 'chat') loadChat(); }, 15000);
-  }
-  function drawTab() {
-    var box = U.$('#chat'); U.$('#chatf').classList.toggle('hidden', chatTab !== 'chat');
-    if (chatTab === 'chat') { chatIds = ''; box.innerHTML = '<span class="muted">Loading...</span>'; loadChat(true); return; }
-    if (chatTab === 'rules') { box.innerHTML = '<div class="cm"><div class="bub" style="width:100%"><b>Chat Rules</b><ol style="margin:4px 0 0;padding-left:18px">' + RULES.map(function (r) { return '<li>' + r + '</li>'; }).join('') + '</ol></div></div>'; return; }
-    box.innerHTML = '<form class="f" id="csf"><b style="color:var(--head)">Contact Support</b><input type="text" name="name" placeholder="Your name" required value="' + U.esc(U.me ? U.me.username : '') + '"><input type="email" name="email" placeholder="Email" required value="' + U.esc(U.me ? U.me.email : '') + '">' +
-      '<select name="subject"><option>Missing coins</option><option>Withdrawal question</option><option>Account / login</option><option>Report a user</option><option>Other</option></select><textarea name="message" rows="4" placeholder="How can we help?" required></textarea>' +
-      '<button class="btn btn-g" type="submit">Send</button><p class="msg hidden"></p><span class="muted">Missing offer coins? Contact the offerwall\'s support from inside the wall first.</span></form>';
-    U.$('#csf').onsubmit = function (e) {
-      e.preventDefault(); var f = this, b = U.$('button', f), m = U.$('.msg', f); U.busy(b, true);
-      CB.api('contact', U.fd(f)).then(function () { U.busy(b, false); f.message.value = ''; U.say(m, 'Sent! We reply by email within 24h.', 'ok'); }).catch(function (x) { U.busy(b, false); U.say(m, x.message); });
-    };
-  }
-  function loadChat(force) { CB.api('chatList').then(function (l) { if (chatTab === 'chat') drawChat(l, force); }).catch(function () {}); }
+  // ---------- shoutbox (dashboard) ----------
+  var chatIds = '', chatTimer = null;
+  U.shoutbox = function (el) {
+    if (!el) return;
+    el.innerHTML = '<div class="shout" id="shout"><span class="muted">Loading...</span></div>' +
+      (U.me ? '<form class="shoutf" id="shoutf"><input type="text" maxlength="200" placeholder="Say something..." aria-label="Shout message"><button class="btn btn-k btn-xs" type="submit">Send</button></form>' : '');
+    var f = U.$('#shoutf'); if (f) f.onsubmit = function (e) { e.preventDefault(); var i = U.$('input', f); if (!i.value.trim()) return; CB.api('chatSend', { message: i.value }).then(function (l) { i.value = ''; drawChat(l, true); }).catch(U.err); };
+    chatIds = ''; loadChat(true);
+    if (chatTimer) clearInterval(chatTimer);
+    chatTimer = setInterval(function () { if (!document.hidden && U.$('#shout')) loadChat(); }, 15000);
+  };
+  function loadChat(force) { CB.api('chatList').then(function (l) { drawChat(l, force); }).catch(function () {}); }
   function drawChat(l, force) {
+    var box = U.$('#shout'); if (!box) return;
     var ids = l.map(function (m) { return m.id; }).join(); if (ids === chatIds && !force) return; chatIds = ids;
-    var box = U.$('#chat'); if (!box) return; var atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
-    box.innerHTML = l.map(function (m) {
-      return '<div class="cm">' + U.av(m.username) + '<div class="bub"><b>' + (m.level && !m.admin ? U.lvl(m.level) + ' ' : '') + U.esc(m.username) + (m.admin ? ' <span class="role">Owner</span>' : '') + '</b>' + U.esc(m.message) + '</div></div>';
-    }).join('') || '<span class="muted">No messages yet. Say hi!</span>';
+    var atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 50;
+    box.innerHTML = l.map(function (m) { return '<div class="m">' + (m.admin ? '<span class="role">Admin</span> ' : (m.level ? U.lvl(m.level) + ' ' : '')) + '<b class="' + (m.admin ? 'adm' : '') + '">' + U.esc(m.username) + ':</b> ' + U.esc(m.message) + '</div>'; }).join('') || '<span class="muted">No shouts yet. Say hi!</span>';
     if (atBottom || force) box.scrollTop = box.scrollHeight;
   }
 
@@ -199,14 +179,14 @@
     var m = U.modal('<div class="tabs wide" style="margin-bottom:12px"><button type="button" data-t="join">Sign Up</button><button type="button" data-t="login">Login</button></div>' +
       '<form class="f" id="f-join"><label>Username<input type="text" name="username" required maxlength="20" autocomplete="username"></label><label>Email<input type="email" name="email" required autocomplete="email"></label>' +
       '<div class="g2"><label>Password<input type="password" name="password" required minlength="6" autocomplete="new-password"></label><label>Repeat<input type="password" name="password2" required autocomplete="new-password"></label></div>' +
-      '<label class="ck"><input type="checkbox" name="agree"> I am 16+ and accept the <a href="' + U.home + '#help/terms" target="_blank">Terms</a></label>' + (ref() ? '<span class="muted">Referred by <b>' + U.esc(ref()) + '</b></span>' : '') +
+      '<label class="ck"><input type="checkbox" name="agree"><span>I am 16+ and accept the <a href="' + U.home + '#help/terms" target="_blank">Terms</a></span></label>' + (ref() ? '<span class="muted">Referred by <b>' + U.esc(ref()) + '</b></span>' : '') +
       '<p class="msg hidden"></p><button class="btn btn-g btn-lg btn-blk" type="submit">Create Free Account</button></form>' +
       '<form class="f hidden" id="f-login"><label>Username or email<input type="text" name="username" required autocomplete="username"></label><label>Password<input type="password" name="password" required autocomplete="current-password"></label>' +
       '<p class="msg hidden"></p><button class="btn btn-k btn-lg btn-blk" type="submit">Login</button>' + (CB.isLive ? '' : '<p class="muted">Demo: cashking88 / demo123 · admin / admin123</p>') + '</form>');
     function show(t) { U.$$('[data-t]', m).forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-t') === t); }); U.$('#f-join', m).classList.toggle('hidden', t !== 'join'); U.$('#f-login', m).classList.toggle('hidden', t !== 'login'); }
     U.$$('[data-t]', m).forEach(function (b) { b.onclick = function () { show(b.getAttribute('data-t')); }; });
     show(tab || 'join');
-    function done(r) { CB.token(r.token); location.href = 'index.html#home'; location.reload(); }
+    function done(r) { CB.token(r.token); location.href = 'index.html#dashboard'; location.reload(); }
     U.$('#f-join', m).onsubmit = function (e) {
       e.preventDefault(); var d = U.fd(this), b = U.$('button', this), msg = U.$('.msg', this);
       if (d.password !== d.password2) return U.say(msg, 'Passwords don\'t match.');

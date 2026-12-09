@@ -6,40 +6,31 @@
 
 FILES
 -----
- index.html        The whole member site (one page; compact centered box on a dark page):
-                     Header: logo, Balance, Online, Login/Register (or avatar, bell, logout)
-                     Nav: Home, Surveys, Offerwalls, Play Games, Contests, Shop, Cash Out, Forum
-                     Left: Earn Coins, Daily Check-in, Offerwalls, Promo Codes, Refer Friends,
-                           Withdraw Rewards, Help & Support
-                     Top strip: live earnings (member, offerwall, coins)
-                     Right: Chat / Rules / Support tabs, Recent Payouts
-                     Bottom: live payout ticker.  Phones: bottom icon bar, columns stack.
-                   Profile: referral program box, custom referral code, hide-level
-                     switch, level bar, tabs Withdrawals / Completed / Held / Chargebacks
-                   Help: Earning, Withdrawing, Website Issues, Contacting Offerwalls,
-                     Contacting Support (form), Terms, Privacy
-                   Routes: #home #earn #surveys #games #apps #quests #offerwalls #wall/ID
-                           #checkin #promo #refer #contests #shop #cashout #account #help #proof #forum
-                   Offerwall categories: surveys -> Paid Surveys, games -> Play Games,
-                     offers/videos -> Mobile App Tasks, tasks -> Fast Quests
- admin.html        Admin login (username + password + optional PIN), then the panel:
-                     Dashboard, Members, Withdrawals, Offerwalls, Postback Log, Promo Codes,
-                     Rewards & Stock, Contests, Chat, Support Tickets, Settings, Admin Logs
- images/           All artwork is original (drawn for this project): logo, card icons,
-                   payout icons (letters only, no brand logos).
+ index.html        The whole member site (2009 dark/gold layout, one page):
+                   Guests: #home portal — sign-up box, "Make money from home" banner,
+                     How It Works, Offer Wall Partners, Live Payout Proofs,
+                     Top Earners Hall of Fame, Payment Processors.
+                   Members: #dashboard — balance / points / pending / lifetime cashout,
+                     Request Withdrawal, Daily Goal progress (bonus after N tasks),
+                     Top Daily Surveys, Featured Offer Walls, Live Member Shoutbox.
+                   Sidebar: Earn Money (Daily Surveys, Offer Walls, Paid-To-Click,
+                     Watch Videos, Daily Bonus & Faucet, Promo Codes), Referrals
+                     (Link & Banners, My Referrals), Cashout / Withdraw, Contests,
+                     My Account, Forum & Chat.   Nav: Home, Earn Cash, Offer Walls,
+                     Surveys, Payout Proofs, Forums, Support.  Phones: bottom bar.
+                   Offer wall categories: surveys -> Daily Surveys, tasks -> Paid-To-Click,
+                     videos -> Watch Videos, offers -> Offers & Apps, games -> Games.
+                   Daily Goal: Settings -> dailyGoalTasks / dailyGoalCoins.
+ admin.html        Admin login (username + password + optional PIN) and admin panel
+ images/           Original artwork: gold coin logo, laptop banner, avatars, icons
  js/config.js      API_URL + SITE_NAME
  js/core.js        All site logic (same code runs inside Code.gs)
  js/api.js  js/ui.js  js/site.js  js/admin.js
  apps-script/Code.gs   Google Apps Script backend
  api/postback.js / postback.php   Postback relays
 
- ADMIN PIN: Settings -> adminPin. Blank = no PIN field needed. Set one after updating
- (in the Sheet's Settings tab, or Admin -> Settings). Admin sessions last 1 day
- and are separate from member logins.
-
- UPDATING AN EXISTING SITE: paste the new Code.gs, run "setupSheets" once
- (adds new columns/sheets, keeps your data), then Deploy > Manage deployments >
- Edit > New version. Upload the site files.
+ UPDATING: paste the new Code.gs, run "setupSheets" once (adds new columns,
+ keeps your data), then Deploy > Manage deployments > Edit > New version.
 
 
 1) TRY IT NOW (demo mode)

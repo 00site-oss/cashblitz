@@ -1,5 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 116" width="96" height="116" role="img" aria-label="CashBlitz"><defs>
-<linearGradient id="bo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff9b0"/><stop offset=".45" stop-color="#ffd21f"/><stop offset=".5" stop-color="#e8a800"/><stop offset="1" stop-color="#ffcf2e"/></linearGradient>
-<linearGradient id="wt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#e9eef2"/><stop offset=".56" stop-color="#c9d2d9"/><stop offset="1" stop-color="#f4f7f9"/></linearGradient>
-<linearGradient id="gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d8ff96"/><stop offset=".55" stop-color="#8ee03e"/><stop offset=".56" stop-color="#5bb01e"/><stop offset="1" stop-color="#9be84c"/></linearGradient>
-</defs><path d="M52 4 14 62h26L26 108 80 40H52L66 4z" fill="#000" opacity=".5" transform="translate(4 5)"/><path d="M52 4 14 62h26L26 108 80 40H52L66 4z" fill="url(#bo)" stroke="#5a3a00" stroke-width="3.5" stroke-linejoin="round"/><path d="M50 10 22 56h10" fill="none" stroke="#fffbd0" stroke-width="3" stroke-linecap="round" opacity=".85"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 4 92 104" width="92" height="104"><defs>
+<radialGradient id="cg" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff3b0"/><stop offset=".45" stop-color="#f5c533"/><stop offset="1" stop-color="#b37a08"/></radialGradient>
+<linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe680"/><stop offset="1" stop-color="#8a5a00"/></linearGradient>
+<linearGradient id="tx" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#f3f0e2"/><stop offset=".52" stop-color="#e8c766"/><stop offset="1" stop-color="#f7d774"/></linearGradient>
+<linearGradient id="bo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffbe0"/><stop offset="1" stop-color="#ffd23a"/></linearGradient>
+<filter id="gl" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs><g filter="url(#gl)"><circle cx="50" cy="55" r="40" fill="url(#rim)"/><circle cx="50" cy="55" r="33" fill="url(#cg)" stroke="#9a6a00" stroke-width="2"/></g>
+<text x="50" y="74" text-anchor="middle" font-family="Georgia,serif" font-weight="bold" font-size="50" fill="#8a5a00" opacity=".55">$</text>
+<path d="M62 10 32 60h18L38 102 76 44H57l12-34z" fill="url(#bo)" stroke="#6b4300" stroke-width="3" stroke-linejoin="round"/></svg>

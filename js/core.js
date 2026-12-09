@@ -34,6 +34,8 @@ var CB_DEFAULT_SETTINGS = [
   ['lbDaily', '2000,1000,500', 'Daily leaderboard prizes in coins (1st,2nd,...)'],
   ['lbWeekly', '10000,5000,2500,1000,500', 'Weekly leaderboard prizes in coins'],
   ['lbMonthly', '', 'Monthly leaderboard prizes in coins (blank = off)'],
+  ['dailyGoalTasks', '5', 'Daily Goal: tasks a member must finish today (offers, faucet claims, poll vote)'],
+  ['dailyGoalCoins', '500', 'Daily Goal bonus in coins (0 = off)'],
   ['pollQuestion', 'What do you like to earn with most?', 'Daily Bonus Poll question (members can vote once per day)'],
   ['pollOptions', 'Surveys,Games,Apps,Videos', 'Poll answers, comma separated'],
   ['pollCoins', '2', 'Bonus coins for voting in the daily poll (0 = none)'],
@@ -382,7 +384,10 @@ function CB_Core(store, env) {
   // ===== member =====
   A.me = function (p) {
     var u = auth(p);
-    return { user: pub(u), instant: { on: payoutsOn(), level: num(S('instantCryptoLevel')), maxUsd: num(S('instantCryptoMaxUsd')) }, announcement: S('announcement'), coinsPerDollar: cpd(), faucetMinutes: num(S('faucetMinutes')), referralPercent: num(S('referralPercent')), siteUrl: S('siteUrl'), now: now() };
+    var wds = store.all('Withdrawals').filter(function (w) { return str(w.userId) === str(u.id); });
+    var dash = { pendingUsd: r2(wds.filter(function (w) { return ['Pending', 'Processing'].indexOf(str(w.status)) >= 0; }).reduce(function (a, w) { return a + num(w.usd); }, 0)),
+      paidUsd: r2(wds.filter(function (w) { return str(w.status) === 'Paid'; }).reduce(function (a, w) { return a + num(w.usd); }, 0)) };
+    return { user: pub(u), dash: dash, instant: { on: payoutsOn(), level: num(S('instantCryptoLevel')), maxUsd: num(S('instantCryptoMaxUsd')) }, announcement: S('announcement'), coinsPerDollar: cpd(), faucetMinutes: num(S('faucetMinutes')), referralPercent: num(S('referralPercent')), siteUrl: S('siteUrl'), now: now() };
   };
   A.faucet = function (p) {
     var u = auth(p), t = now(), wait = num(u.lastFaucet) + num(S('faucetMinutes')) * MIN - t;
@@ -391,6 +396,28 @@ function CB_Core(store, env) {
     store.update('Users', u.id, { lastFaucet: t }); u.lastFaucet = t;
     credit(u, 'faucet', 'Faucet claim', amt);
     return { coins: amt, user: pub(u) };
+  };
+  function goalState(u) {
+    var t0 = dayStart(now()), done = 0, claimed = false, key = 'goal:' + t0;
+    store.all('Transactions').forEach(function (t) {
+      if (str(t.userId) !== str(u.id) || num(t.date) < t0) return;
+      var ty = str(t.type);
+      if (ty === 'offer' && num(t.amount) > 0) done++;
+      else if (ty === 'faucet') done++;
+      else if (ty === 'bonus' && str(t.description) === 'Daily Bonus Poll') done++;
+      else if (ty === 'bonus' && str(t.ref) === key) claimed = true;
+    });
+    var need = Math.max(1, num(S('dailyGoalTasks'))), coins = num(S('dailyGoalCoins'));
+    return { done: Math.min(done, need), need: need, coins: coins, claimed: claimed, ready: done >= need && !claimed && coins > 0, key: key };
+  }
+  A.dailyGoal = function (p) { var g = goalState(auth(p)); delete g.key; return g; };
+  A.claimGoal = function (p) {
+    var u = auth(p), g = goalState(u);
+    if (!(g.coins > 0)) fail('The daily goal bonus is turned off.');
+    if (g.claimed) fail('You already claimed today\'s bonus. Come back tomorrow!');
+    if (g.done < g.need) fail('Finish ' + (g.need - g.done) + ' more task(s) first.');
+    credit(u, 'bonus', 'Daily Goal bonus', g.coins, g.key);
+    var r = goalState(u); delete r.key; r.user = pub(u); return r;
   };
   A.redeemPromo = function (p) {
     var u = auth(p), code = str(p.code).trim().toUpperCase(), pc = byId('PromoCodes', code);
