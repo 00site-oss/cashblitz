@@ -120,6 +120,22 @@ FILES
    are just text labels — no logos are included. Only offer what you can
    actually buy and deliver.
 
+GIFT CARDS FROM CRYPTOREFILLS (automatic, real cards)
+----------------------------------------------------
+ Settings: crPartnerId (your Partner ID, already filled in: 2ijtHjUqZT), crCoin (LTC),
+ crNetwork (Mainnet). Built-in products: amazon = Amazon.com, steam = Steam, roblox = Roblox,
+ visa = Rewarble VISA USD (all US). For other rewards set "Cryptorefills product name" and
+ country in Rewards & Stock (exact name as on cryptorefills.com, e.g. Google Play, Xbox).
+ Admin > Withdrawals > Pending > "Buy card":
+   1. checks Cryptorefills sells that amount (e.g. Steam is only $20 / $50),
+   2. shows the price in LTC and asks you to confirm,
+   3. creates the order (card is emailed to the member's email),
+   4. "Pay now from NOWPayments" (one click) or pay the shown LTC amount to the shown
+      address from any wallet within 30 minutes.
+ Press "Sync crypto payouts" (or wait for the 5-minute auto-sync): when the order is Done the
+ code is put in the member's Withdrawal History and the withdrawal is marked Paid.
+ Expired/failed orders go back to Pending. Gift card codes in your own stock still work too.
+
 ADMIN "PAY" FOR CRYPTO (NOWPayments)
 -----------------------------------
  When a member requests LTC (or BTC, DOGE, SOL...) it waits in Admin > Withdrawals > Pending.
