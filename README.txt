@@ -134,10 +134,12 @@ ADMIN "PAY" FOR CRYPTO (NOWPayments)
   2. Turn on 2FA (Google Authenticator) and copy the secret text code shown with the QR.
   3. Admin > Crypto Payouts: save API key, NOWPayments login email, password, 2FA secret.
   4. Top up your NOWPayments custody balance in the coins you pay out (e.g. LTC).
-  5. IMPORTANT: NOWPayments only allows payouts from whitelisted IP addresses, and Google
-     Apps Script has no fixed IP. Email partners@nowpayments.io from your account email
-     asking to "Disable IP Whitelisting" (and payout-address whitelisting), or payouts
-     will be refused. The admin panel shows NOWPayments' exact error if a send fails.
+  5. IP WHITELIST: "Pay LTC" is sent from YOUR BROWSER (the admin panel), not from Google,
+     because Google Apps Script changes IP on every request. Admin > Crypto Payouts shows
+     this device's IP — add it in NOWPayments > Settings > Whitelist IPs. If you change
+     network (phone data, other Wi-Fi), the Pay popup tells you the new IP to add.
+     Automatic instant payouts for level 5+ members come from Google, so those only work
+     if NOWPayments disables IP whitelisting (email partners@nowpayments.io).
 
 INSTANT CRYPTO CASHOUTS (NOWPayments)
 -------------------------------------

@@ -112,6 +112,50 @@
     api('adminUser', { userId: id }).then(draw).catch(function (e) { m.remove(); U.err(e); });
   }
 
+  /* ---- NOWPayments calls made from THIS browser (its IP is the one you whitelist) ---- */
+  function myIp() { return fetch('https://api.ipify.org?format=json').then(function (r) { return r.json(); }).then(function (j) { return j.ip; }).catch(function () { return ''; }); }
+  function np(prep, method, path, body) {
+    return fetch(prep.base + path, { method: method, headers: { 'x-api-key': prep.apiKey, 'Authorization': 'Bearer ' + prep.jwt, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
+      .catch(function () { throw new Error('Could not reach NOWPayments from this browser (check your internet / ad-blocker).'); })
+      .then(function (r) { return r.text().then(function (t) { var j; try { j = JSON.parse(t); } catch (e) { j = { message: t }; }
+        if (r.status >= 300) {
+          var m = String(j.message || j.error || ('HTTP ' + r.status));
+          if (/invalid ip/i.test(m)) return myIp().then(function (ip) { throw new Error('NOWPayments refused this device\'s IP address' + (ip ? ' (' + ip + ')' : '') + '.\n\nOpen NOWPayments → Settings → Whitelist IPs → Add ' + (ip || 'this IP') + ', then press Pay again.\n\nNothing was sent.'); });
+          throw new Error('NOWPayments ' + method + ' ' + path + ' failed: HTTP ' + r.status + ' — ' + m + '\n\nNothing was recorded; the withdrawal is still Pending.');
+        }
+        return j; }); });
+  }
+  function sendFromBrowser(id) {
+    if (!CB.isLive) return api('adminSendCrypto', { id: id }).then(function (r) { return r.withdrawal.txHash ? 'Sent! Transaction hash:\n' + r.withdrawal.txHash : 'Payout created.'; });
+    return api('adminPreparePayout', { id: id }).then(function (prep) {
+      return np(prep, 'POST', '/payout', { withdrawals: [{ address: prep.address, currency: prep.currency, amount: prep.amount }] }).then(function (res) {
+        var pid = String(res.id || (res.withdrawals && res.withdrawals[0] && res.withdrawals[0].batch_withdrawal_id) || '');
+        if (!pid) throw new Error('NOWPayments did not return a payout ID. Check your NOWPayments dashboard before trying again.');
+        return api('adminRecordPayout', { id: id, payoutId: pid, currency: prep.currency, cryptoAmount: prep.amount, wantCode: true }).then(function (rec) {
+          var head = 'Payout created: ' + prep.amount + ' ' + prep.currency.toUpperCase() + ' to ' + prep.username + ' (payout ID ' + pid + ').';
+          if (!rec.code) return head + '\n\nNo 2FA secret saved — approve it in your NOWPayments dashboard. The transaction hash appears after you press "Sync crypto payouts".';
+          return np(prep, 'POST', '/payout/' + pid + '/verify', { verification_code: rec.code }).then(function () {
+            return head + '\n\nVerified with 2FA. The transaction hash appears in a minute or two — press "Sync crypto payouts".';
+          }, function (e) { return head + '\n\n2FA verify failed: ' + e.message + '\nApprove it in your NOWPayments dashboard within 1 hour.'; });
+        });
+      });
+    });
+  }
+  function syncFromBrowser() {
+    if (!CB.isLive) return api('adminSyncPayouts').then(function (r) { return r.updated; });
+    return api('adminPayoutAuth').then(function (a) {
+      var n = 0;
+      return a.list.reduce(function (pr, w) {
+        return pr.then(function () {
+          return np(a, 'GET', '/payout/' + encodeURIComponent(w.payoutId)).then(function (r) {
+            var items = r.withdrawals || (Array.isArray(r) ? r : [r]), it = items[0] || {};
+            return api('adminRecordPayout', { id: w.id, status: it.status || r.status || '', hash: it.hash || r.hash || '' }).then(function () { n++; });
+          });
+        });
+      }, Promise.resolve()).then(function () { return n; });
+    });
+  }
+
   // ---------- withdrawals ----------
   /* Works even before the new Code.gs is deployed (older backends don't send cryptoCur). */
   function guessCur(w) { var m = /\b(ltc|btc|doge|sol|eth|trx|bch|xrp|ton|usdc)\b/i.exec(w.reward + ' ' + w.rewardName); if (!m) return ''; if (w.canSend == null) w.canSend = true; return m[1].toLowerCase(); }
@@ -126,7 +170,7 @@
         }), 'Nothing here.')) +
         '<p class="muted">Coins shown = total charged (value + fee). <b>Pay LTC / BTC / ...</b> = sends the coins from your NOWPayments balance straight to the member&#39;s wallet; the transaction hash then shows automatically. <b>Mark paid</b> = you sent it yourself (PayPal, or crypto by hand). For gift cards, a matching code from Rewards &amp; Stock is attached automatically. Deny = coins go back to the member. The member gets an email either way.</p>';
       $$('[data-s]').forEach(function (b) { b.onclick = function () { location.hash = 'withdrawals/' + b.getAttribute('data-s'); }; });
-      $('#wsync').onclick = function () { var b = this; U.busy(b, true); api('adminSyncPayouts').then(function (r) { alert(r.updated + ' payout(s) updated.'); P.withdrawals(st || 'All'); }).catch(function (e) { U.busy(b, false); U.err(e); }); };
+      $('#wsync').onclick = function () { var b = this; U.busy(b, true); syncFromBrowser().then(function (n) { alert(n + ' payout(s) updated.'); P.withdrawals(st || 'All'); }).catch(function (e) { U.busy(b, false); alert(e.message); }); };
       bindUsers();
       function set(id, status, ask) {
         var note = ask ? prompt(ask, '') : '';
@@ -136,15 +180,15 @@
       $$('[data-pay]').forEach(function (b) { b.onclick = function () { set(b.getAttribute('data-pay'), 'Paid', 'Optional note for the member (TX hash / gift card code). Leave blank to auto-attach a stock code:'); }; });
       $$('[data-deny]').forEach(function (b) { b.onclick = function () { set(b.getAttribute('data-deny'), 'Denied', 'Reason (shown to member):'); }; });
       $$('[data-np]').forEach(function (b) { b.onclick = function () {
-        var cur = b.getAttribute('data-cur').toUpperCase();
+        var cur = b.getAttribute('data-cur').toUpperCase(), id = b.getAttribute('data-np');
         if (b.getAttribute('data-can') !== '1') { alert('NOWPayments is not set up yet. Go to Crypto Payouts, save your API key, email, password (and 2FA secret), then try again. Or use "Mark paid" if you sent it yourself.'); return; }
         if (!confirm('Send $' + Number(b.getAttribute('data-usd')).toFixed(2) + ' in ' + cur + ' from your NOWPayments balance to:\n\n' + b.getAttribute('data-addr') + '\n\nCrypto payouts cannot be reversed. Send now?')) return;
         U.busy(b, true);
-        api('adminSendCrypto', { id: b.getAttribute('data-np') }).then(function (r) {
-          var w = r.withdrawal;
-          alert(w.txHash ? 'Sent! Transaction hash:\n' + w.txHash : r.verifyError ? 'Payout created (ID ' + w.payoutId + ') but it still needs 2FA verification: ' + r.verifyError : 'Payout created (ID ' + w.payoutId + '). The transaction hash will appear in a few minutes — press "Sync crypto payouts".');
-          menu(); P.withdrawals('Processing');
-        }).catch(function (e) { U.busy(b, false); if (/unknown action|not found|adminSendCrypto/i.test(e.message)) alert('Your Google Apps Script is still running the OLD Code.gs.\n\nPaste the new apps-script/Code.gs from GitHub into Apps Script, then Deploy > Manage deployments > Edit > New version > Deploy.'); else U.err(e); });
+        sendFromBrowser(id).then(function (msg) { alert(msg); menu(); P.withdrawals('Processing'); }).catch(function (e) {
+          U.busy(b, false);
+          if (/unknown action/i.test(e.message)) alert('Your Google Apps Script is still running the OLD Code.gs.\n\nPaste the new apps-script/Code.gs from GitHub into Apps Script, then Deploy > Manage deployments > Edit > New version > Deploy.');
+          else alert(e.message);
+        });
       }; });
       $$('[data-reopen]').forEach(function (b) { b.onclick = function () { if (confirm('Move back to Pending?')) set(b.getAttribute('data-reopen'), 'Pending'); }; });
     }).catch(fail);
@@ -313,7 +357,7 @@
         '<div class="bb"><div class="stat"><div class="' + (o.on ? '' : 'warn') + '"><b>' + esc(o.provider) + '</b><span>Provider (Settings → payoutProvider)</span></div>' +
           '<div><b>Lv ' + esc((U.meData.instant || {}).level || '') + '+</b><span>Required level (instantCryptoLevel)</span></div><div><b>' + (o.sandbox ? 'Sandbox' : 'Live') + '</b><span>Server (nowSandbox)</span></div></div>' +
           (o.steps ? '<table class="t" style="margin-top:10px"><tbody>' + o.steps.map(function (x) { return '<tr><td>' + (x.ok ? '<b class="g">&#10003;</b>' : '<b class="r">&#10007;</b>') + '</td><td>' + esc(x.name) + '</td><td class="' + (x.ok ? 'muted' : 'r') + '">' + esc(x.info) + '</td></tr>'; }).join('') + '</tbody></table>' : (o.error ? '<p class="msg err" style="margin-top:10px">' + esc(o.error) + '</p>' : '')) + (bal ? '<div style="margin-top:10px"><b>NOWPayments balance:</b><br>' + bal + '</div>' : '') +
-          '<div class="inl" style="margin-top:10px"><a class="btn btn-b" href="#payouts/check">Test connection &amp; show balance</a><button class="btn btn-k" type="button" id="psync">Sync payouts now</button><a class="btn btn-w" href="#settings">Payout settings</a></div></div>', 'g') +
+          '<p class="msg info" id="myip" style="margin-top:10px">Checking this device\'s IP...</p><div class="inl" style="margin-top:10px"><a class="btn btn-b" href="#payouts/check">Test connection &amp; show balance</a><button class="btn btn-k" type="button" id="psync">Sync payouts now</button><a class="btn btn-w" href="#settings">Payout settings</a></div></div>', 'g') +
         box('<span>NOWPayments keys</span><span class="muted">stored in Script Properties — never shown again</span>',
           (o.canHttp ? '' : '<p class="msg info" style="margin:12px 12px 0">Demo mode: keys can only be saved on the live Google Sheets backend. Set payoutProvider = demo to try instant payouts with fake hashes.</p>') +
           '<form class="f bb" id="kf"><div class="g2">' + key('apiKey', 'API key') + key('twofa', '2FA secret (base32, from the authenticator setup)') + key('email', 'Account email', 'email') + key('password', 'Account password') + '</div>' +
@@ -321,13 +365,14 @@
         box('<span>Setup checklist</span>', '<div class="bb"><ol style="margin:0;padding-left:20px;line-height:1.8">' +
           '<li>Create a NOWPayments account, verify it and <b>top up</b> your balance with the coins you want to pay out.</li>' +
           '<li>Dashboard → Settings → Payments: create an <b>API key</b>. Turn on <b>2FA with an authenticator app</b> and copy the secret (the text code shown next to the QR).</li>' +
-          '<li>Google Apps Script has no fixed IP: ask NOWPayments support (partners@nowpayments.io) to <b>allow API payouts without IP whitelisting</b> for your account, or they will be rejected.</li>' +
+          '<li><b>Whitelist the IP of the device you run the admin panel on</b> (shown above) in NOWPayments → Settings → Whitelist IPs. Admin &quot;Pay&quot; sends from your browser, so Google&#39;s changing IPs don&#39;t matter. Automatic instant payouts for members still come from Google, so they only work if NOWPayments turns off IP whitelisting.</li>' +
           '<li>Paste the API key, email, password and 2FA secret above, then press <b>Test connection</b>.</li>' +
           '<li>Settings: set <b>payoutProvider = nowpayments</b> and adjust instantCryptoLevel, instantCryptoMaxUsd, instantCryptoDailyUsd, instantCryptoDailyTotalUsd and instantMinAgeDays.</li>' +
           '<li>In the Google Sheet menu: <b>CashBlitz → Turn on payout auto-sync</b> so transaction hashes are fetched every 5 minutes.</li>' +
           '<li>Rewards &amp; Stock: crypto rewards (ltc, sol, doge, btc) pay out automatically; set "Instant payout coin" for others (e.g. usdttrc20).</li></ol>' +
           '<p class="muted" style="margin-top:8px">Members below the level, new accounts, flagged users and amounts over the limits still go to manual review in Withdrawals. Test with small amounts first, or set nowSandbox = true.</p></div>');
-      $('#psync').onclick = function () { var b = this; U.busy(b, true); api('adminSyncPayouts').then(function (r) { U.busy(b, false); alert(r.updated + ' payout(s) updated.'); }).catch(function (e) { U.busy(b, false); U.err(e); }); };
+      myIp().then(function (ip) { var el = $('#myip'); if (el && ip) el.innerHTML = 'This device\'s IP: <b class="y">' + esc(ip) + '</b> — add it in NOWPayments → Settings → Whitelist IPs. "Pay" buttons send from this device.'; });
+      $('#psync').onclick = function () { var b = this; U.busy(b, true); syncFromBrowser().then(function (n) { return { updated: n }; }).then(function (r) { U.busy(b, false); alert(r.updated + ' payout(s) updated.'); }).catch(function (e) { U.busy(b, false); U.err(e); }); };
       $('#kf').onsubmit = function (e) {
         e.preventDefault(); var f = this, m = $('.msg', f), d = U.fd(f);
         api('adminSavePayoutKeys', d).then(function () { U.say(m, 'Saved.', 'ok'); setTimeout(function () { P.payouts(); }, 600); }).catch(function (x) { U.say(m, x.message); });

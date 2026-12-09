@@ -279,6 +279,20 @@ function CB_Core(store, env) {
     store.update('Withdrawals', w.id, patch);
     store.all('Transactions').forEach(function (t) { if (str(t.type) === 'withdraw' && str(t.ref) === str(w.id)) store.update('Transactions', t.id, { status: st === 'Denied' ? 'Refunded' : st }); });
   }
+  function applyPayoutStatus(w, st, hash) {
+    var changed = 0; st = str(st).toUpperCase(); hash = str(hash);
+    if (hash && hash !== str(w.txHash)) { store.update('Withdrawals', w.id, { txHash: hash }); w.txHash = hash; changed++; }
+    if (st === 'FINISHED') { setWithdrawStatus(w, 'Paid', { txHash: hash || str(w.txHash) }); changed++; mailPaid(w); }
+    else if (st === 'FAILED' || st === 'REJECTED' || st === 'EXPIRED') {
+      var u = byId('Users', w.userId); if (u) store.update('Users', u.id, { balance: r2(num(u.balance) + num(w.coins)) });
+      setWithdrawStatus(w, 'Denied', { note: 'Payout failed at the network (' + st + '). Coins returned to your balance.' }); changed++;
+    }
+    return changed;
+  }
+  function mailPaid(w) {
+    var u = byId('Users', w.userId), f = byId('Withdrawals', w.id);
+    try { if (u) env.sendMail(str(u.email), S('siteName') + ' withdrawal sent', 'Hi ' + u.username + ',\n\nYour ' + str(w.rewardName) + ' withdrawal was sent.\nTransaction: ' + str(f && f.txHash) + '\n\n— ' + S('siteName')); } catch (e) {}
+  }
   /* Checks every Processing payout and records its blockchain hash when sent. */
   function syncPayouts(filterUserId) {
     var list = store.all('Withdrawals').filter(function (w) { return str(w.status) === 'Processing' && str(w.payoutId) && (!filterUserId || str(w.userId) === str(filterUserId)); });
@@ -291,13 +305,7 @@ function CB_Core(store, env) {
         jwt = jwt || npToken();
         var r = npCall('GET', '/payout/' + encodeURIComponent(str(w.payoutId)), null, jwt);
         var items = r.withdrawals || (Array.isArray(r) ? r : [r]), it = items[0] || {};
-        var st = str(it.status || r.status).toUpperCase(), hash = str(it.hash || r.hash);
-        if (hash && hash !== str(w.txHash)) { store.update('Withdrawals', w.id, { txHash: hash }); changed++; }
-        if (st === 'FINISHED') { setWithdrawStatus(w, 'Paid', { txHash: hash || str(w.txHash) }); changed++; }
-        else if (st === 'FAILED' || st === 'REJECTED' || st === 'EXPIRED') {
-          var u = byId('Users', w.userId); if (u) store.update('Users', u.id, { balance: r2(num(u.balance) + num(w.coins)) });
-          setWithdrawStatus(w, 'Denied', { note: 'Payout failed at the network (' + st + '). Coins returned to your balance.' }); changed++;
-        }
+        changed += applyPayoutStatus(w, str(it.status || r.status), str(it.hash || r.hash));
       } catch (e) { /* try again next sync */ }
     });
     return changed;
@@ -814,11 +822,46 @@ function CB_Core(store, env) {
     log(a.username, 'Crypto sent', str(w.username) + ' $' + num(w.usd) + ' ' + cur.toUpperCase() + (sent.cryptoAmount ? ' (' + sent.cryptoAmount + ')' : '') + ' payout ' + sent.payoutId + (sent.verifyError ? ' — ' + sent.verifyError : ''));
     if (demo) syncPayouts(w.userId); else { try { syncPayouts(w.userId); } catch (e) {} }
     var fresh = byId('Withdrawals', w.id);
-    if (str(fresh.status) === 'Paid') {
-      var u = byId('Users', w.userId);
-      try { if (u) env.sendMail(str(u.email), S('siteName') + ' withdrawal sent', 'Hi ' + u.username + ',\n\nYour ' + str(w.rewardName) + ' withdrawal was sent.\nTransaction: ' + str(fresh.txHash) + '\n\n— ' + S('siteName')); } catch (e) {}
-    }
     return { withdrawal: wdView(fresh), verifyError: sent.verifyError || '' };
+  };
+  /* ---- Payouts sent from the ADMIN'S BROWSER ----
+     NOWPayments only accepts payouts from whitelisted IPs, and Google Apps Script has no fixed IP.
+     So the server prepares everything (address check, price, login token) and the admin's browser,
+     whose IP is whitelisted, sends the payout itself. The server then records the result. */
+  function npBase() { return S('nowSandbox') === 'true' ? 'https://api-sandbox.nowpayments.io/v1' : 'https://api.nowpayments.io/v1'; }
+  A.adminPreparePayout = function (p) {
+    auth(p, true);
+    var w = byId('Withdrawals', p.id);
+    if (!w) fail('Request not found.');
+    if (str(w.status) !== 'Pending') fail('Only Pending withdrawals can be sent (this one is ' + str(w.status) + ').');
+    var rw = byId('Rewards', w.reward), cur = rw ? payCur(rw) : '';
+    if (!cur) fail('This reward is not a crypto coin. Set "payCurrency" on the reward (e.g. ltc) or use Mark paid.');
+    if (!npReady()) fail('NOWPayments is not set up. Open Crypto Payouts and save your API key, email and password first.');
+    var address = str(w.address).trim(); if (!address) fail('This request has no wallet address.');
+    checkAddress(address, cur);
+    var est = npCall('GET', '/estimate?amount=' + encodeURIComponent(num(w.usd)) + '&currency_from=usd&currency_to=' + encodeURIComponent(cur));
+    var amt = Math.floor(num(est.estimated_amount) * 1e6) / 1e6;
+    if (!(amt > 0)) fail('Could not price ' + cur.toUpperCase() + '.');
+    return { base: npBase(), apiKey: secret('NOW_API_KEY'), jwt: npToken(), address: address, currency: cur, amount: amt, usd: num(w.usd), username: str(w.username) };
+  };
+  A.adminRecordPayout = function (p) {
+    var a = auth(p, true), w = byId('Withdrawals', p.id);
+    if (!w) fail('Request not found.');
+    var pid = str(p.payoutId).trim();
+    if (pid && str(w.status) === 'Pending') {
+      setWithdrawStatus(w, 'Processing', { payoutId: pid, currency: str(p.currency), cryptoAmount: str(p.cryptoAmount), note: 'Sent by admin — transaction hash appears shortly.' });
+      log(a.username, 'Crypto sent', str(w.username) + ' $' + num(w.usd) + ' ' + str(p.currency).toUpperCase() + ' ' + str(p.cryptoAmount) + ' payout ' + pid);
+      w = byId('Withdrawals', w.id);
+    }
+    if (p.status) applyPayoutStatus(w, p.status, p.hash);
+    var code = p.wantCode && secret('NOW_2FA_SECRET') && env.totp ? env.totp(secret('NOW_2FA_SECRET')) : '';
+    return { withdrawal: wdView(byId('Withdrawals', w.id)), code: code };
+  };
+  A.adminPayoutAuth = function (p) {
+    auth(p, true);
+    if (!npReady()) fail('NOWPayments is not set up.');
+    var list = store.all('Withdrawals').filter(function (w) { return str(w.status) === 'Processing' && str(w.payoutId) && str(w.payoutId).indexOf('DEMO-') !== 0; }).map(function (w) { return { id: str(w.id), payoutId: str(w.payoutId) }; });
+    return { base: npBase(), apiKey: secret('NOW_API_KEY'), jwt: list.length ? npToken() : '', list: list };
   };
   A.adminSyncPayouts = function (p) { var a = auth(p, true), n = syncPayouts(); log(a.username, 'Payouts synced', n + ' updated'); return { updated: n }; };
   A.adminLogs = function (p) { auth(p, true); return newest(store.all('AdminLogs')).slice(0, 300).map(function (l) { return { date: num(l.date), admin: str(l.admin), action: str(l.action), details: str(l.details) }; }); };
