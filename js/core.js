@@ -7,7 +7,7 @@ var CB_SCHEMA = {
   Users: ['id', 'username', 'email', 'passHash', 'salt', 'role', 'balance', 'lifetime', 'referrer', 'status', 'joined', 'lastLogin', 'lastFaucet', 'note', 'refCode', 'hideLevel', 'levelOverride'],
   Sessions: ['id', 'userId', 'expires', 'scope'],
   Transactions: ['id', 'userId', 'username', 'type', 'description', 'amount', 'status', 'date', 'ref'],
-  Withdrawals: ['id', 'userId', 'username', 'reward', 'rewardName', 'coins', 'usd', 'fee', 'address', 'status', 'requested', 'processed', 'note', 'payoutId', 'txHash', 'currency', 'cryptoAmount', 'giftLink', 'gbBrand'],
+  Withdrawals: ['id', 'userId', 'username', 'reward', 'rewardName', 'coins', 'usd', 'fee', 'address', 'status', 'requested', 'processed', 'note', 'payoutId', 'txHash', 'currency', 'cryptoAmount', 'giftProduct', 'giftCode'],
   Rewards: ['id', 'name', 'category', 'minCoins', 'feeCoins', 'denoms', 'field', 'color', 'active', 'sort', 'logo', 'payCurrency'],
   GiftCards: ['id', 'reward', 'coins', 'code', 'status', 'assignedTo', 'date'],
   PromoCodes: ['id', 'coins', 'maxUses', 'uses', 'expires', 'active', 'note'],
@@ -46,14 +46,15 @@ var CB_DEFAULT_SETTINGS = [
   ['instantCryptoDailyUsd', '50', 'Max instant crypto USD per member per day'],
   ['instantCryptoDailyTotalUsd', '300', 'Max instant crypto USD for the whole site per day'],
   ['instantMinAgeDays', '3', 'Account must be at least this many days old for instant cashouts'],
-  ['gbCatalog', 'true', 'true = members pick gift cards (Visa, Amazon, ...) from the Giftbit catalog on Cashout'],
-  ['gbTestbed', 'true', 'true = Giftbit Testbed (free test money). Set false after Giftbit approves production'],
-  ['gbMinUsd', '1', 'Smallest gift card members can request ($)'],
-  ['gbMaxUsd', '100', 'Largest gift card members can request ($)'],
-  ['gbFeePercent', '0', 'Extra % in points charged on gift cards'],
-  ['gbAutoSend', 'false', 'true = send small gift cards instantly, without admin approval'],
-  ['gbAutoMaxUsd', '5', 'Instant send only up to this amount ($)'],
-  ['gbAutoLevel', '3', 'Instant send only for members at this level or higher'],
+  ['giftCatalog', 'true', 'true = members pick gift cards (Visa, Amazon, ...) from the Reloadly catalog on Cashout'],
+  ['giftSandbox', 'true', 'true = Reloadly Sandbox (test). Set false to use your LIVE Reloadly keys'],
+  ['giftCountry', 'US', 'Country of the gift card catalog (2 letters)'],
+  ['giftMinUsd', '1', 'Smallest gift card members can request ($)'],
+  ['giftMaxUsd', '100', 'Largest gift card members can request ($)'],
+  ['giftFeePercent', '0', 'Extra % in points charged on gift cards'],
+  ['giftAutoSend', 'false', 'true = send small gift cards instantly, without admin approval'],
+  ['giftAutoMaxUsd', '5', 'Instant send only up to this amount ($)'],
+  ['giftAutoLevel', '3', 'Instant send only for members at this level or higher'],
   ['nowSandbox', 'false', 'true = use the NOWPayments sandbox (test) server'],
   ['demoMode', 'false', 'true = the built-in Demo Offerwall can credit coins (testing only)'],
   ['announcement', 'Welcome to CashBlitz! Use promo code WELCOME for free coins.', 'Banner on the Earn page'],
@@ -201,9 +202,9 @@ function CB_Core(store, env) {
   function wdView(w, forUser) {
     var o = { id: str(w.id), username: str(w.username), userId: str(w.userId), reward: str(w.reward), rewardName: str(w.rewardName), coins: r2(w.coins), usd: r2(w.usd), fee: r2(w.fee),
       address: str(w.address), status: str(w.status), requested: num(w.requested), processed: num(w.processed), note: str(w.note),
-      payoutId: str(w.payoutId), txHash: str(w.txHash), currency: str(w.currency), cryptoAmount: str(w.cryptoAmount), giftLink: str(w.giftLink) };
+      payoutId: str(w.payoutId), txHash: str(w.txHash), currency: str(w.currency), cryptoAmount: str(w.cryptoAmount), giftCode: str(w.giftCode) };
     if (!forUser) { var rw = byId('Rewards', w.reward), cur = rw ? payCur(rw) : ''; o.cryptoCur = cur; o.canSend = !!cur && adminCanSend();
-      o.gbBrand = str(w.gbBrand);
+      o.giftProduct = str(w.giftProduct);
       var u = byId('Users', w.userId); o.userStatus = u ? str(u.status) : '?'; o.userLifetime = u ? r2(u.lifetime) : 0; o.userBalance = u ? r2(u.balance) : 0; }
     return o;
   }
@@ -304,9 +305,10 @@ function CB_Core(store, env) {
   }
   /* Checks every Processing payout and records its blockchain hash when sent. */
   function syncPayouts(filterUserId) {
+    var giftN = 0; if (!filterUserId && gbInfo().on) { try { giftN = syncGifts(); } catch (e) {} }
     var list = store.all('Withdrawals').filter(function (w) { return str(w.status) === 'Processing' && str(w.payoutId) && (!filterUserId || str(w.userId) === str(filterUserId)); });
-    if (!list.length) return 0;
-    var jwt = null, changed = 0;
+    if (!list.length) return giftN;
+    var jwt = null, changed = giftN;
     list.forEach(function (w) {
       try {
         if (str(w.payoutId).indexOf('DEMO-') === 0) { setWithdrawStatus(w, 'Paid', { txHash: env.hash(str(w.id) + ':' + now()) }); changed++; return; }
@@ -483,7 +485,7 @@ function CB_Core(store, env) {
   A.syncMyPayouts = function (p) { var u = auth(p); syncPayouts(u.id); return A.myWithdrawals(p); };
   A.myWithdrawals = function (p) { var u = auth(p); return newest(store.all('Withdrawals').filter(function (x) { return str(x.userId) === str(u.id); }), 'requested').map(function (w) { return wdView(w, true); }); };
   A.withdraw = function (p) {
-    if (str(p.reward) === 'giftbit') return withdrawGiftbit(auth(p), p);
+    if (str(p.reward) === 'giftcard') return withdrawGift(auth(p), p);
     var u = auth(p), rw = byId('Rewards', p.reward);
     if (!rw || str(rw.active) !== 'true') fail('Please choose a reward.');
     var r = rewardView(rw), coins = r2(p.coins), address = str(p.address).trim();
@@ -835,96 +837,143 @@ function CB_Core(store, env) {
     var fresh = byId('Withdrawals', w.id);
     return { withdrawal: wdView(fresh), verifyError: sent.verifyError || '' };
   };
-  // ---- Giftbit: real gift cards & prepaid Visa/Mastercard from your Giftbit balance ----
-  function gbBase() { return S('gbTestbed') === 'false' ? 'https://api.giftbit.com/papi/v1' : 'https://api-testbed.giftbit.com/papi/v1'; }
-  function gbCall(method, path, body) {
-    if (!env.http) fail('Gift cards need the live Google Apps Script backend.');
-    var key = secret('GIFTBIT_API_KEY'); if (!key) fail('Gift cards are not set up yet (no Giftbit API key).');
-    var r = env.http({ method: method, url: gbBase() + path, headers: { Authorization: 'Bearer ' + key, Accept: 'application/json' }, body: body ? JSON.stringify(body) : null });
+  // ---- Reloadly: real gift cards & prepaid Visa/Mastercard paid from your Reloadly balance ----
+  function rlSandbox() { return S('giftSandbox') !== 'false'; }
+  function rlBase() { return rlSandbox() ? 'https://giftcards-sandbox.reloadly.com' : 'https://giftcards.reloadly.com'; }
+  function rlToken(force) {
+    var k = rlSandbox() ? 'RELOADLY_TOKEN_TEST' : 'RELOADLY_TOKEN_LIVE', c = str(secret(k)).split('|');
+    if (!force && c.length === 2 && num(c[0]) > now() + 3600000) return c[1];
+    var id = secret('RELOADLY_CLIENT_ID'), sec = secret('RELOADLY_CLIENT_SECRET');
+    if (!id || !sec) fail('Gift cards are not set up yet (no Reloadly API keys).');
+    var r = env.http({ method: 'POST', url: 'https://auth.reloadly.com/oauth/token', headers: { Accept: 'application/json' }, body: JSON.stringify({ client_id: id, client_secret: sec, grant_type: 'client_credentials', audience: rlBase() }) });
     var j = {}; try { j = JSON.parse(r.body); } catch (e) {}
+    if (r.status >= 300 || !j.access_token) fail('Reloadly login failed (' + (rlSandbox() ? 'sandbox' : 'live') + ' keys): ' + (j.message || j.error_description || j.error || 'HTTP ' + r.status) + '. Check the keys and the Sandbox/Live setting.');
+    env.secret(k, (now() + num(j.expires_in || 86400) * 1000) + '|' + j.access_token);
+    return j.access_token;
+  }
+  function rlCall(method, path, body, retried) {
+    if (!env.http) fail('Gift cards need the live Google Apps Script backend.');
+    var r = env.http({ method: method, url: rlBase() + path, headers: { Authorization: 'Bearer ' + rlToken(retried), Accept: 'application/com.reloadly.giftcards-v1+json' }, body: body ? JSON.stringify(body) : null });
+    if (r.status === 401 && !retried) return rlCall(method, path, body, true);
+    var j = null; try { j = JSON.parse(r.body); } catch (e) {}
     if (r.status >= 300) {
-      var m = (j.error && (j.error.message || j.error.name)) || j.message || str(r.body).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 160);
-      var er = new Error('Giftbit ' + method + ' ' + path.split('?')[0] + ' (' + (S('gbTestbed') === 'false' ? 'live' : 'testbed') + ') failed: HTTP ' + r.status + (m ? ' — ' + m : '')); er.status = r.status; throw er;
+      var m = (j && (j.message || j.errorCode)) || str(r.body).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 160);
+      var er = new Error('Reloadly ' + method + ' ' + path.split('?')[0] + ' (' + (rlSandbox() ? 'sandbox' : 'live') + ') failed: HTTP ' + r.status + (m ? ' — ' + m : '')); er.status = r.status; throw er;
     }
     return j;
   }
-  function gbCached(key, fn) {
-    var k = 'gb:' + (S('gbTestbed') === 'false' ? 'L:' : 'T:') + key, c = env.cache ? env.cache(k) : null;
+  function giftCached(key, fn) {
+    var k = 'rl:' + (rlSandbox() ? 'T:' : 'L:') + key, c = env.cache ? env.cache(k) : null;
     if (c) { try { return JSON.parse(c); } catch (e) {} }
     var v = fn(); if (env.cache) env.cache(k, JSON.stringify(v), 1800); return v;
   }
-  function gbInfo() { return { on: S('gbCatalog') === 'true' && !!secret('GIFTBIT_API_KEY'), minUsd: num(S('gbMinUsd')) || 1, maxUsd: num(S('gbMaxUsd')) || 100, feePct: num(S('gbFeePercent')) }; }
-  function gbBrand(code) {
-    code = str(code).trim(); if (!/^[A-Za-z0-9_\-]{2,60}$/.test(code)) fail('Unknown gift card.');
-    return gbCached('b:' + code, function () {
-      var b = gbCall('GET', '/brands/' + encodeURIComponent(code)).brand || {};
-      return { code: str(b.brand_code || code), name: str(b.name), image: str(b.image_url), disclaimer: str(b.disclaimer).slice(0, 600), variable: !!b.variable_price,
-        min: num(b.min_price_in_cents) / 100, max: num(b.max_price_in_cents) / 100, allowed: (b.allowed_prices_in_cents || []).map(function (c) { return num(c) / 100; }), currency: str(b.fund_currencyisocode || 'USD') };
+  function gbInfo() { return { on: S('giftCatalog') === 'true' && !!secret('RELOADLY_CLIENT_ID') && !!secret('RELOADLY_CLIENT_SECRET'), minUsd: num(S('giftMinUsd')) || 1, maxUsd: num(S('giftMaxUsd')) || 100, feePct: num(S('giftFeePercent')) }; }
+  function giftCountry() { return (str(S('giftCountry')) || 'US').toUpperCase().slice(0, 2); }
+  function rlProduct(code) {
+    var id = Math.floor(num(code)); if (!(id > 0)) fail('Unknown gift card.');
+    return giftCached('p:' + id, function () {
+      var b = rlCall('GET', '/products/' + id) || {};
+      return { code: String(b.productId || id), name: str(b.productName), image: str((b.logoUrls || [])[0]), disclaimer: str(b.redeemInstruction && b.redeemInstruction.concise).slice(0, 600),
+        variable: str(b.denominationType) === 'RANGE', min: num(b.minRecipientDenomination), max: num(b.maxRecipientDenomination),
+        allowed: (b.fixedRecipientDenominations || []).map(num), currency: str(b.recipientCurrencyCode), country: str(b.country && b.country.isoName) };
     });
   }
-  /* Catalog for members (USD cards that can be revealed by link). */
+  /* Catalog for members. */
   A.giftBrands = function (p) {
     auth(p); var g = gbInfo(); if (!g.on) fail('Gift cards are not available right now.');
-    var q = str(p.search).trim().slice(0, 40), off = Math.max(0, Math.floor(num(p.offset)));
-    return gbCached('l:' + q.toLowerCase() + ':' + off, function () {
-      var r = gbCall('GET', '/brands?currencyisocode=USD&embeddable=true&limit=48&offset=' + off + (q ? '&search=' + encodeURIComponent(q) : ''));
-      return { total: num(r.total_count), offset: off, brands: (r.brands || []).map(function (b) { return { code: str(b.brand_code), name: str(b.name), image: str(b.image_url) }; }) };
+    var q = str(p.search).trim().slice(0, 40), page = Math.floor(Math.max(0, num(p.offset)) / 48);
+    return giftCached('l:' + giftCountry() + ':' + q.toLowerCase() + ':' + page, function () {
+      var r = rlCall('GET', '/products?size=48&page=' + page + '&countryCode=' + giftCountry() + (q ? '&productName=' + encodeURIComponent(q) : '')) || {};
+      var list = (r.content || []).filter(function (x) { return str(x.recipientCurrencyCode) === 'USD'; });
+      return { total: num(r.totalElements), nextOffset: (page + 1) * 48, hasMore: r.last === false || (r.last == null && (page + 1) * 48 < num(r.totalElements)),
+        brands: list.map(function (x) { return { code: String(x.productId), name: str(x.productName), image: str((x.logoUrls || [])[0]) }; }) };
     });
   };
   A.giftBrand = function (p) {
     auth(p); var g = gbInfo(); if (!g.on) fail('Gift cards are not available right now.');
-    var b = gbBrand(p.code), out = { code: b.code, name: b.name, image: b.image, disclaimer: b.disclaimer, feePct: g.feePct, options: [], range: null };
+    var b = rlProduct(p.code), out = { code: b.code, name: b.name, image: b.image, disclaimer: b.disclaimer, feePct: g.feePct, options: [], range: null };
+    if (b.currency !== 'USD') return out;
     if (b.variable) { var lo = Math.max(b.min, g.minUsd), hi = Math.min(b.max, g.maxUsd); if (lo <= hi) out.range = { min: lo, max: hi }; }
     else out.options = b.allowed.filter(function (v) { return v >= g.minUsd && v <= g.maxUsd; });
     return out;
   };
-  function withdrawGiftbit(u, p) {
+  function withdrawGift(u, p) {
     var g = gbInfo(); if (!g.on) fail('Gift cards are not available right now.');
     if (str(u.status) === 'banned') fail('Your account cannot withdraw right now.');
-    var b = gbBrand(p.code), v = Math.round(num(p.usd) * 100) / 100;
+    var b = rlProduct(p.code), v = Math.round(num(p.usd) * 100) / 100;
+    if (b.currency !== 'USD') fail('That gift card is not available.');
     if (!(v >= g.minUsd) || v > g.maxUsd) fail('Gift cards from $' + g.minUsd + ' to $' + g.maxUsd + '.');
     var ok = b.variable ? v >= b.min && v <= b.max : b.allowed.some(function (a) { return Math.abs(a - v) < 0.001; });
     if (!ok) fail(b.name + ' is not sold in that amount.');
     var base = r2(v * cpd()), fee = r2(base * g.feePct / 100), coins = r2(base + fee);
     if (coins > r2(u.balance)) fail('You need ' + coins + ' points' + (fee ? ' (including the ' + fee + ' point fee)' : '') + '.');
-    var w = { id: newId('W'), userId: u.id, username: u.username, reward: 'giftbit', rewardName: b.name + ' ($' + v.toFixed(2) + ')', coins: coins, usd: v, fee: fee,
-      address: str(u.email), status: 'Pending', requested: now(), processed: '', note: '', gbBrand: b.code };
+    var w = { id: newId('W'), userId: u.id, username: u.username, reward: 'giftcard', rewardName: b.name + ' ($' + v.toFixed(2) + ')', coins: coins, usd: v, fee: fee,
+      address: str(u.email), status: 'Pending', requested: now(), processed: '', note: '', giftProduct: b.code };
     store.insert('Withdrawals', w);
     store.insert('Transactions', { id: newId('T'), userId: u.id, username: u.username, type: 'withdraw', description: 'Withdraw — ' + w.rewardName, amount: -coins, status: 'Pending', date: now(), ref: w.id });
     var nb = r2(num(u.balance) - coins); store.update('Users', u.id, { balance: nb }); u.balance = nb;
     var instant = false, msg = '';
-    if (S('gbAutoSend') === 'true' && v <= num(S('gbAutoMaxUsd')) && userLevel(u) >= num(S('gbAutoLevel'))) {
-      try { sendGiftbit(w, 'auto'); instant = true; } catch (e) { msg = 'Sent for manual review.'; log('system', 'Gift card auto-send failed', w.id + ' ' + u.username + ': ' + e.message); }
+    if (S('giftAutoSend') === 'true' && v <= num(S('giftAutoMaxUsd')) && userLevel(u) >= num(S('giftAutoLevel'))) {
+      try { sendGift(w, 'auto'); instant = str(byId('Withdrawals', w.id).status) === 'Paid'; } catch (e) { msg = 'Sent for manual review.'; log('system', 'Gift card auto-send failed', w.id + ' ' + u.username + ': ' + e.message); }
     }
     return { withdrawal: wdView(byId('Withdrawals', w.id), true), user: pub(u), instant: instant, processing: false, instantMsg: msg };
   }
-  function sendGiftbit(w, who) {
-    var r = gbCall('POST', '/embedded', { id: str(w.id), brand_code: str(w.gbBrand), price_in_cents: Math.round(num(w.usd) * 100) });
-    var link = str(r.gift_link); if (!link) fail('Giftbit did not return a gift link. Check your Giftbit dashboard before retrying.');
-    setWithdrawStatus(w, 'Paid', { giftLink: link, payoutId: str(r.campaign && r.campaign.uuid), note: 'Open your gift card link to reveal the code.' });
+  function giftCodes(txId) {
+    var cards = rlCall('GET', '/orders/transactions/' + encodeURIComponent(txId) + '/cards') || [];
+    return (Array.isArray(cards) ? cards : [cards]).map(function (c) { return [c.cardNumber ? 'Code: ' + c.cardNumber : '', c.pinCode ? 'PIN: ' + c.pinCode : ''].filter(Boolean).join(' · '); }).filter(Boolean).join(' | ');
+  }
+  function finishGift(w, code, who) {
+    setWithdrawStatus(w, 'Paid', { giftCode: code, note: code || 'Your gift card was emailed to you.' });
     log(who, 'Gift card sent', str(w.username) + ' ' + str(w.rewardName));
     var u = byId('Users', w.userId);
-    try { if (u) env.sendMail(str(u.email), S('siteName') + ': your ' + str(w.rewardName) + ' gift card', 'Hi ' + u.username + ',\n\nYour gift card is ready. Open this link to reveal your code:\n' + link + '\n\nIt also stays in your Withdrawal History.\n\n— ' + S('siteName')); } catch (e) {}
-    return link;
+    try { if (u) env.sendMail(str(u.email), S('siteName') + ': your ' + str(w.rewardName) + ' gift card', 'Hi ' + u.username + ',\n\nYour gift card is ready.\n\n' + (code || 'Check your inbox for the card email.') + '\n\nIt also stays in your Withdrawal History.\n\n— ' + S('siteName')); } catch (e) {}
   }
-  A.adminGiftbitSend = function (p) {
+  function sendGift(w, who) {
+    var b = rlProduct(w.giftProduct);
+    var r = rlCall('POST', '/orders', { productId: Number(b.code), countryCode: b.country || giftCountry(), quantity: 1, unitPrice: num(w.usd), customIdentifier: str(w.id), senderName: S('siteName'), recipientEmail: str(w.address) }) || {};
+    var tx = str(r.transactionId); if (!tx) fail('Reloadly did not return an order number. Check your Reloadly dashboard before retrying.');
+    var st = str(r.status).toUpperCase();
+    if (st === 'SUCCESSFUL' || st === 'SUCCESS' || st === 'COMPLETED') {
+      var code = ''; try { code = giftCodes(tx); } catch (e) {}
+      store.update('Withdrawals', w.id, { payoutId: tx }); finishGift(w, code, who);
+    } else if (st === 'FAILED' || st === 'REFUNDED') fail('Reloadly order ' + tx + ' ' + st + '.');
+    else { setWithdrawStatus(w, 'Processing', { payoutId: tx, note: 'Gift card on its way…' }); log(who, 'Gift card ordered', str(w.username) + ' ' + str(w.rewardName) + ' tx ' + tx + ' ' + st); }
+    return tx;
+  }
+  /* Picks up codes for orders that were still processing. */
+  function syncGifts() {
+    var n = 0;
+    store.all('Withdrawals').filter(function (w) { return str(w.status) === 'Processing' && str(w.giftProduct) && str(w.payoutId); }).forEach(function (w) {
+      try { var o = rlCall('GET', '/orders/' + encodeURIComponent(w.payoutId)) || {}, st = str(o.status).toUpperCase();
+        if (st === 'SUCCESSFUL' || st === 'SUCCESS' || st === 'COMPLETED') { finishGift(w, giftCodes(w.payoutId), 'system'); n++; }
+        else if (st === 'FAILED' || st === 'REFUNDED') { var u = byId('Users', w.userId); if (u) store.update('Users', u.id, { balance: r2(num(u.balance) + num(w.coins)) }); setWithdrawStatus(w, 'Denied', { note: 'Gift card order failed. Points returned.' }); n++; }
+      } catch (e) {}
+    });
+    return n;
+  }
+  A.adminGiftSend = function (p) {
     var a = auth(p, true), w = byId('Withdrawals', p.id);
     if (!w) fail('Request not found.');
-    if (str(w.status) !== 'Pending' || !str(w.gbBrand)) fail('Only Pending gift card requests can be sent.');
-    sendGiftbit(w, a.username);
+    if (str(w.status) !== 'Pending' || !str(w.giftProduct)) fail('Only Pending gift card requests can be sent.');
+    sendGift(w, a.username);
     return { withdrawal: wdView(byId('Withdrawals', w.id)) };
   };
-  A.adminGiftbitStatus = function (p) {
+  A.adminGiftSync = function (p) { auth(p, true); return { updated: syncGifts() }; };
+  A.adminGiftStatus = function (p) {
     auth(p, true);
-    var o = { keySaved: !!secret('GIFTBIT_API_KEY'), testbed: S('gbTestbed') !== 'false', catalog: S('gbCatalog') === 'true', autoSend: S('gbAutoSend') === 'true' };
-    if (o.keySaved && env.http) { try { var f = gbCall('GET', '/funds').fundsbycurrency || {}; o.funds = Object.keys(f).map(function (c) { return { currency: c, available: num(f[c].available_in_cents) / 100, pending: num(f[c].pending_in_cents) / 100 }; }); } catch (e) { o.error = e.message; } }
+    var o = { keySaved: !!secret('RELOADLY_CLIENT_ID') && !!secret('RELOADLY_CLIENT_SECRET'), sandbox: rlSandbox(), catalog: S('giftCatalog') === 'true' };
+    if (o.keySaved && env.http) { try { var b = rlCall('GET', '/accounts/balance') || {}; o.funds = [{ currency: str(b.currencyCode || 'USD'), available: num(b.balance), pending: 0 }]; } catch (e) { o.error = e.message; } }
     return o;
   };
-  A.adminSaveGiftbitKey = function (p) {
-    var a = auth(p, true), k = str(p.key).trim();
-    if (p.clear) { env.secret('GIFTBIT_API_KEY', ''); log(a.username, 'Giftbit key cleared', ''); return { saved: false }; }
-    if (k.length < 20) fail('That doesn\'t look like a Giftbit API key.');
-    env.secret('GIFTBIT_API_KEY', k); log(a.username, 'Giftbit key saved', ''); return { saved: true };
+  A.adminSaveGiftKeys = function (p) {
+    var a = auth(p, true);
+    if (p.clear) { ['RELOADLY_CLIENT_ID', 'RELOADLY_CLIENT_SECRET', 'RELOADLY_TOKEN_TEST', 'RELOADLY_TOKEN_LIVE'].forEach(function (k) { env.secret(k, ''); }); log(a.username, 'Reloadly keys cleared', ''); return { saved: false }; }
+    var id = str(p.clientId).trim(), sec = str(p.clientSecret).trim();
+    if (!id && !sec) fail('Paste your Client ID and Client Secret.');
+    if (id) env.secret('RELOADLY_CLIENT_ID', id);
+    if (sec) env.secret('RELOADLY_CLIENT_SECRET', sec);
+    env.secret('RELOADLY_TOKEN_TEST', ''); env.secret('RELOADLY_TOKEN_LIVE', '');
+    log(a.username, 'Reloadly keys saved', ''); return { saved: true };
   };
 
   /* ---- Payouts sent from the ADMIN'S BROWSER ----

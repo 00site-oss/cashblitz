@@ -258,24 +258,24 @@
 
 
 
-  // =============== GIFT CARD CATALOG (Giftbit) ===============
+  // =============== GIFT CARD CATALOG (Reloadly) ===============
   function giftCatalog(cat) {
-    var el = $('#gcat'), q = '', off = 0, list = [], total = 0, seq = 0;
+    var el = $('#gcat'), q = '', off = 0, list = [], more = false, seq = 0;
     function load(more) {
       var my = ++seq;
       if (!more) { off = 0; list = []; el.innerHTML = '<p class="muted">Loading gift cards...</p>'; }
-      api('giftBrands', { search: q, offset: off }).then(function (r) { if (my !== seq) return; total = r.total; list = list.concat(r.brands); off = r.offset + r.brands.length; draw(); })
+      api('giftBrands', { search: q, offset: off }).then(function (r) { if (my !== seq) return; list = list.concat(r.brands); off = r.nextOffset; more = r.hasMore; draw(); })
         .catch(function (e) { el.innerHTML = '<p class="msg err">' + esc(e.message) + '</p>'; });
     }
     function draw() {
       el.innerHTML = '<div class="inl" style="margin-bottom:10px"><input type="text" id="gcq" placeholder="Search gift cards (Visa, Amazon, Starbucks...)" value="' + esc(q) + '" style="flex:1"></div>' +
         (list.length ? '<div class="walls">' + list.map(function (x, i) {
           return '<div class="wall" data-gi="' + i + '"><div class="lb" style="background:#fff">' + (x.image ? '<img src="' + esc(x.image) + '" alt="' + esc(x.name) + '" loading="lazy" style="max-height:48px;max-width:92%">' : '<b style="color:#333">' + esc(x.name) + '</b>') + '</div><div class="nm">' + esc(x.name) + '</div><a class="btn btn-o btn-xs" href="#">Withdraw</a></div>';
-        }).join('') + '</div>' + (off < total ? '<div style="text-align:center;margin-top:10px"><button class="btn btn-k" type="button" id="gcm">Show more (' + (total - off) + ')</button></div>' : '') : '<p class="muted">No gift cards match.</p>') +
+        }).join('') + '</div>' + (more ? '<div style="text-align:center;margin-top:10px"><button class="btn btn-k" type="button" id="gcm">Show more</button></div>' : '') : '<p class="muted">No gift cards match.</p>') +
         '<div class="panel pad hidden" id="gcpick" style="margin-top:10px"></div>';
       var qi = $('#gcq'), t;
       qi.oninput = function () { clearTimeout(t); t = setTimeout(function () { q = qi.value.trim(); load(); }, 450); };
-      var more = $('#gcm'); if (more) more.onclick = function () { U.busy(more, true); load(true); };
+      var mb = $('#gcm'); if (mb) mb.onclick = function () { U.busy(mb, true); load(true); };
       $$('[data-gi]', el).forEach(function (tile) { $('a', tile).onclick = function (e) { e.preventDefault(); $$('.wall', el).forEach(function (x) { x.classList.toggle('sel', x === tile); }); pickGift(list[Number(tile.getAttribute('data-gi'))]); }; });
     }
     load();
@@ -293,7 +293,7 @@
         '<div class="denoms">' + opts.map(function (v) { return '<div class="denom" data-v="' + v + '"><b>$' + v + '</b><span>' + U.c(pts(v)) + ' pts</span></div>'; }).join('') + '</div>' +
         (range ? '<div class="inl" style="margin-top:8px"><span class="muted">Other amount ($' + range.min + '–$' + range.max + '):</span><input type="number" id="gcamt" min="' + range.min + '" max="' + range.max + '" step="0.01" style="width:110px"></div>' : '') +
         '<div class="cost"><div class="sum"><div class="kv"><span>Card value</span><b id="gcv"></b></div><div class="kv" style="border:0"><span>Cost</span><b class="y" id="gct"></b></div></div>' +
-        '<div class="f" style="flex:1;min-width:200px"><span class="muted">You get a link to reveal your code, by email to <b>' + esc(me.email) + '</b> and in Withdrawal History.</span>' + (b.disclaimer ? '<span class="muted" style="font-size:11px">' + esc(b.disclaimer) + '</span>' : '') + '<p class="msg hidden" id="gcm2"></p></div>' +
+        '<div class="f" style="flex:1;min-width:200px"><span class="muted">Your code is emailed to <b>' + esc(me.email) + '</b> and shown in Withdrawal History.</span>' + (b.disclaimer ? '<span class="muted" style="font-size:11px">' + esc(b.disclaimer) + '</span>' : '') + '<p class="msg hidden" id="gcm2"></p></div>' +
         '<button class="btn btn-o btn-lg" id="gcbuy" type="button">Request Gift Card</button></div>';
       function set(v) { sel = Math.round(Number(v) * 100) / 100; $$('.denom', bx).forEach(function (d) { d.classList.toggle('sel', Number(d.getAttribute('data-v')) === sel); }); $('#gcv').textContent = '$' + sel.toFixed(2); $('#gct').textContent = U.c(pts(sel)) + ' pts'; }
       $$('.denom', bx).forEach(function (d) { d.onclick = function () { var c = $('#gcamt'); if (c) c.value = ''; set(d.getAttribute('data-v')); }; });
@@ -302,9 +302,9 @@
       $('#gcbuy').onclick = function () {
         var btn = this; if (!confirm('Request a $' + sel.toFixed(2) + ' ' + b.name + ' gift card for ' + U.c(pts(sel)) + ' points?')) return;
         U.busy(btn, true);
-        api('withdraw', { reward: 'giftbit', code: b.code, usd: sel }).then(function (x) {
+        api('withdraw', { reward: 'giftcard', code: b.code, usd: sel }).then(function (x) {
           U.me = me = x.user; U.paint(); R.cashout();
-          setTimeout(function () { alert(x.instant ? 'Done! Open your gift card from Withdrawal History (we emailed the link too).' : 'Request sent! You\'ll get the gift card link by email once it\'s approved.'); }, 60);
+          setTimeout(function () { alert(x.instant ? 'Done! Your gift card code is in Withdrawal History (we emailed it too).' : 'Request sent! You\'ll get your gift card code by email once it\'s approved.'); }, 60);
         }).catch(function (x) { U.busy(btn, false); U.say('#gcm2', x.message); });
       };
     }).catch(function (e) { bx.innerHTML = '<p class="msg err">' + esc(e.message) + '</p>'; });
