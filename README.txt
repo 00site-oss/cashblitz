@@ -120,25 +120,18 @@ FILES
    are just text labels — no logos are included. Only offer what you can
    actually buy and deliver.
 
-GIFT CARDS FROM CRYPTOREFILLS (automatic, real cards)
-----------------------------------------------------
- MEMBERS see the full live Cryptorefills catalog on Cashout (search + categories, real
- brands, real amounts, out-of-stock hidden). Settings: crCatalog (true/false), crCountries
- (US), crMinUsd / crMaxUsd (5 / 100), crFeePercent (0). Requests land in Admin >
- Withdrawals > Pending with a "Buy card" button (see below).
- Settings: crPartnerId (your Partner ID, already filled in: 2ijtHjUqZT), crCoin (LTC),
- crNetwork (Mainnet). Built-in products: amazon = Amazon.com, steam = Steam, roblox = Roblox,
- visa = Rewarble VISA USD (all US). For other rewards set "Cryptorefills product name" and
- country in Rewards & Stock (exact name as on cryptorefills.com, e.g. Google Play, Xbox).
- Admin > Withdrawals > Pending > "Buy card":
-   1. checks Cryptorefills sells that amount (e.g. Steam is only $20 / $50),
-   2. shows the price in LTC and asks you to confirm,
-   3. creates the order (card is emailed to the member's email),
-   4. "Pay now from NOWPayments" (one click) or pay the shown LTC amount to the shown
-      address from any wallet within 30 minutes.
- Press "Sync crypto payouts" (or wait for the 5-minute auto-sync): when the order is Done the
- code is put in the member's Withdrawal History and the withdrawal is marked Paid.
- Expired/failed orders go back to Pending. Gift card codes in your own stock still work too.
+GIFT CARDS FROM GIFTBIT (Visa, Mastercard, 1,500+ brands, from $1)
+-----------------------------------------------------------------
+ 1. Sign up free on the Giftbit Testbed: https://testbedapp.giftbit.com/register/registerGiver
+    (free test balance). Account > API keys > copy the key.
+ 2. Admin > Gift Cards (Giftbit): paste the key, Save. Your balance shows there.
+ 3. Members see the whole catalog on Cashout (search, $1 minimum by default), pick a card and
+    amount. The request appears in Admin > Withdrawals > Pending with "Send card".
+    Settings there: auto-send small cards (amount + member level limits), min/max, fee %.
+ 4. The member gets a link (email + Withdrawal History) to reveal the code.
+ 5. Going live: production account at https://app.giftbit.com/register/registerGiver
+    (business check), add funds, paste the LIVE key, set Server = Live.
+ Your own codes in Rewards & Stock are used again if you set "Gift cards on Cashout" to Off.
 
 ADMIN "PAY" FOR CRYPTO (NOWPayments)
 -----------------------------------

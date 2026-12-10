@@ -3,7 +3,7 @@
   var U = CB.ui, api = CB.api, $ = U.$, $$ = U.$$, esc = U.esc, T = U.table, box = U.box;
   var pane, P = {}, cur = 'overview';
   var IC = U.ic;
-  var MENU = [['overview', 'Dashboard', '', IC.chart], ['users', 'Members', '', IC.users], ['withdrawals', 'Withdrawals', 'pendingCount', IC.wallet], ['payouts', 'Crypto Payouts', '', IC.coins], ['walls', 'Offerwalls', '', IC.list], ['postbacks', 'Postback Log', '', IC.link],
+  var MENU = [['overview', 'Dashboard', '', IC.chart], ['users', 'Members', '', IC.users], ['withdrawals', 'Withdrawals', 'pendingCount', IC.wallet], ['payouts', 'Crypto Payouts', '', IC.coins], ['giftbit', 'Gift Cards (Giftbit)', '', IC.cart], ['walls', 'Offerwalls', '', IC.list], ['postbacks', 'Postback Log', '', IC.link],
     ['promos', 'Promo Codes', '', IC.tag], ['rewards', 'Rewards & Stock', '', IC.cart], ['leaderboard', 'Contests', '', IC.trophy], ['chat', 'Chat', '', IC.chat], ['tickets', 'Support Tickets', 'openTickets', IC.ticket],
     ['settings', 'Settings', '', IC.gear], ['logs', 'Admin Logs', '', IC.log]];
   var WCATS = ['tasks', 'offers', 'surveys', 'games', 'videos'];
@@ -142,86 +142,9 @@
     });
   }
 
-  /* ---- Cryptorefills gift cards (called from this browser) ---- */
-  var CR = 'https://api.cryptorefills.com';
-  function cr(info, ip, method, path, body) {
-    return fetch(CR + path, { method: method, headers: { 'X-Cr-Application': info.partnerId, 'X-Cr-Version': 'cashblitz-1', 'Content-Type': 'application/json', 'X-Forwarded-For': ip || '' }, body: body ? JSON.stringify(body) : undefined })
-      .catch(function () { throw new Error('Could not reach Cryptorefills from this browser (check internet / ad-blocker).'); })
-      .then(function (r) { return r.text().then(function (t) { var j; try { j = JSON.parse(t); } catch (e) { j = { detail: t }; }
-        if (r.status >= 300) throw new Error('Cryptorefills ' + method + ' ' + path.split('?')[0] + ' failed: HTTP ' + r.status + ' — ' + (j.detail || j.message || j.error || t).toString().slice(0, 300) + '\n\nNothing was bought; the withdrawal is still Pending.');
-        return j; }); });
-  }
-  function pickDenomination(info, ip) {
-    return cr(info, ip, 'GET', '/v5/products/country/' + encodeURIComponent(info.country) + '?family_name=' + encodeURIComponent(info.brand) + '&coin=' + encodeURIComponent(info.coin) + '&lang=en').then(function (fams) {
-      var fam = (fams || []).filter(function (f) { return String(f.brand).toLowerCase() === String(info.brand).toLowerCase() || String(f.family).toLowerCase() === String(info.brand).toLowerCase(); })[0];
-      if (!fam) throw new Error('Cryptorefills has no product called "' + info.brand + '" in ' + info.country + '. Fix the Cryptorefills product name in Rewards & Stock.');
-      if (fam.is_out_of_stock) throw new Error(info.brand + ' is out of stock on Cryptorefills right now. Try later or use Mark paid.');
-      var v = info.usd, fixed = [];
-      for (var i = 0; i < fam.products.length; i++) {
-        var p = fam.products[i];
-        if (p.is_dynamic && p.range && v >= p.range.min && v <= p.range.max) return { brand: fam.brand, denomination: 'range', product_value: String(v) };
-        var price = p.face_value && p.face_value.amount && p.face_value.amount.price;
-        if (!p.is_dynamic) { fixed.push(p.denomination); if (Number(price) === v || p.denomination === v + ' USD') return { brand: fam.brand, denomination: p.denomination }; }
-      }
-      throw new Error('Cryptorefills sells ' + info.brand + ' only as: ' + (fixed.join(', ') || 'other amounts') + '. This request is $' + v + '.\n\nChange the reward\'s fixed amounts in Rewards & Stock to match, or use Mark paid.');
-    });
-  }
-  function buyCard(id) {
-    var info, ip, den, body;
-    return api('adminGiftOrderInfo', { id: id }).then(function (i) { info = i; return myIp(); }).then(function (x) { ip = x; return pickDenomination(info, ip); }).then(function (d) {
-      den = d;
-      var del = { brand_name: d.brand, country_code: info.country, denomination: d.denomination, beneficiary_account: info.email };
-      if (d.product_value) del.product_value = d.product_value;
-      body = { deliveries: [del], payment: { type: 'via', coin: info.coin, network: info.network, payment_via: 'USER_WALLET' }, user: { email: info.email, has_accepted_newsletter: false }, lang: 'en', acquisition: { utm_source: 'cashblitz' } };
-      return cr(info, ip, 'POST', '/v5/orders/validations', body);
-    }).then(function (v) {
-      if (v.problems && v.problems.length) throw new Error('Cryptorefills cannot sell this card: ' + v.problems.map(function (p) { return p.problem + (p.moreDetails ? ' (' + JSON.stringify(p.moreDetails) + ')' : ''); }).join(', ') + '\n\nNothing was bought.');
-      if (!confirm('Buy a $' + info.usd + ' ' + den.brand + ' (' + info.country + ') gift card for ' + info.username + '?\n\nIt will be emailed to ' + info.email + '.\nYou pay about ' + v.coin_amount + ' ' + info.coin + ' within 30 minutes.\n\nContinue?')) return null;
-      return cr(info, ip, 'POST', '/v5/orders', body);
-    }).then(function (o) {
-      if (!o) return '';
-      var orderId = o.id || o.order_id || (o.order && o.order.id), ot = o.order_token || (o.order && o.order.order_token);
-      var wallet = o.wallet_address || (o.payment && o.payment.wallet_address), amt = o.coin_amount || (o.payment && o.payment.coin_amount);
-      if (!orderId || !wallet) throw new Error('Cryptorefills created the order but the reply was missing details. Check your Cryptorefills account. Reply: ' + JSON.stringify(o).slice(0, 300));
-      return api('adminGiftOrderRecord', { id: id, orderId: orderId, orderToken: ot, wallet: wallet, coinAmount: amt, coin: info.coin, network: info.network }).then(function () {
-        var manual = 'Order ' + orderId + ' created.\n\nPay EXACTLY ' + amt + ' ' + info.coin + ' (' + info.network + ') to:\n' + wallet + '\n\nwithin 30 minutes. The card is delivered as soon as the payment confirms; press "Sync crypto payouts" to show the code.';
-        if (info.npReady && info.npCur && confirm('Order created. Pay ' + amt + ' ' + info.coin + ' now from your NOWPayments balance?\n\n(Cancel = you pay it yourself from another wallet.)')) return payGiftOrder(id, wallet, amt, info.coin);
-        prompt(manual + '\n\nWallet address (copy):', wallet);
-        return '';
-      });
-    });
-  }
-  function payGiftOrder(id, wallet, amt, coin) {
-    var cur = String(coin || '').toLowerCase();
-    if (!/^(ltc|btc|doge|sol)$/.test(cur)) { prompt('Pay ' + amt + ' ' + coin + ' to this address from your wallet within 30 minutes:', wallet); return Promise.resolve('Waiting for your payment.'); }
-    return api('adminPayoutAuth', { force: true }).then(function (prep) {
-      return np(prep, 'POST', '/payout', { withdrawals: [{ address: wallet, currency: cur, amount: Number(amt) }] }).then(function (res) {
-        var pid = String(res.id || (res.withdrawals && res.withdrawals[0] && res.withdrawals[0].batch_withdrawal_id) || '');
-        return api('adminGiftOrderRecord', { id: id, payoutId: pid, wantCode: true }).then(function (rec) {
-          var head = 'Paid ' + amt + ' ' + coin.toUpperCase() + ' from NOWPayments (payout ' + pid + ').';
-          if (!rec.code) return head + '\nApprove it with 2FA in your NOWPayments dashboard now — the order expires 30 minutes after it was created.';
-          return np(prep, 'POST', '/payout/' + pid + '/verify', { verification_code: rec.code }).then(function () { return head + '\nVerified. The card arrives once the payment confirms — press "Sync crypto payouts" in a few minutes.'; },
-            function (e) { return head + '\n2FA verify failed: ' + e.message + '\nApprove it in your NOWPayments dashboard right away.'; });
-        });
-      });
-    });
-  }
-  function syncGiftsFromBrowser() {
-    return api('adminGiftPending').then(function (g) {
-      var n = 0;
-      return g.list.reduce(function (pr, w) {
-        return pr.then(function () {
-          return cr(g, '', 'GET', '/v5/orders/' + encodeURIComponent(w.orderId) + '?ot=' + encodeURIComponent(w.ot)).then(function (o) {
-            var slim = { status: o.status || o.state || o.order_state || '', deliveries: (o.deliveries || []).map(function (d) { var x = d.deliverable || {}; return { delivery_state: d.delivery_state, deliverable: { pin_code: x.pin_code, pin_serial: x.pin_serial, security_code: x.security_code, operator_reference: x.operator_reference, redeem_instructions: x.redeem_instructions } }; }) };
-            return api('adminGiftOrderRecord', { id: w.id, order: slim }).then(function () { n++; });
-          }, function () {});
-        });
-      }, Promise.resolve()).then(function () { return n; });
-    }).catch(function () { return 0; });
-  }
   function syncFromBrowser() {
     if (!CB.isLive) return api('adminSyncPayouts').then(function (r) { return r.updated; });
-    return syncGiftsFromBrowser().then(function (gn) { return api('adminPayoutAuth').then(function (a) {
+    return api('adminPayoutAuth').then(function (a) {
       var n = 0;
       return a.list.reduce(function (pr, w) {
         return pr.then(function () {
@@ -230,8 +153,8 @@
             return api('adminRecordPayout', { id: w.id, status: it.status || r.status || '', hash: it.hash || r.hash || '' }).then(function () { n++; });
           });
         });
-      }, Promise.resolve()).then(function () { return n + gn; });
-    }, function () { return gn; }); });
+      }, Promise.resolve()).then(function () { return n; });
+    });
   }
 
   // ---------- withdrawals ----------
@@ -243,10 +166,10 @@
       pane.innerHTML = box('<span>Withdrawals <button class="btn btn-k btn-xs" type="button" id="wsync">Sync crypto payouts</button></span><span class="tabs" style="margin:0">' + ['Pending', 'Processing', 'Paid', 'Denied', 'All'].map(function (s) { return '<button type="button" data-s="' + s + '"' + ((s === 'All' ? '' : s) === st ? ' class="on"' : '') + '>' + s + '</button>'; }).join('') + '</span>',
         T(['Requested', 'Member', 'Reward', 'Coins', 'Value', 'Send to', 'Member info', 'Status', ''], l.map(function (w) {
           return '<tr><td>' + U.dt(w.requested) + '</td><td>' + ulink(w.username, w.userId) + '</td><td>' + esc(w.rewardName) + '</td><td>' + U.c(w.coins) + '</td><td><b>$' + w.usd.toFixed(2) + '</b></td>' +
-            '<td><span class="mono">' + esc(w.address || '—') + '</span><div>' + (w.txHash || w.status === 'Processing' ? U.payRef(w) : (w.note ? '<span class="muted">' + esc(w.note) + '</span>' : '')) + '</div>' + (w.payoutId ? '<div class="muted">Payout ID ' + esc(w.payoutId) + '</div>' : '') + (w.giftOrder ? '<div class="muted">Cryptorefills order ' + esc(w.giftOrder.id) + ' · ' + esc(w.giftOrder.state || '') + '<br>pay <b class="mono">' + esc(w.giftOrder.amount) + ' ' + esc(w.giftOrder.coin) + '</b> to <span class="mono">' + esc(w.giftOrder.wallet) + '</span></div>' : '') + '</td><td>' + U.bd(w.userStatus) + ' <span class="muted">life ' + U.c(w.userLifetime) + '</span></td><td>' + U.bd(w.status) + '</td>' +
-            '<td style="white-space:nowrap">' + (w.status === 'Pending' && w.crBrand ? '<button class="btn btn-g btn-xs" data-cr="' + w.id + '" title="Buy a real ' + esc(w.crBrand) + ' card on Cryptorefills, emailed to the member">Buy card</button> <button class="btn btn-w btn-xs" data-pay="' + w.id + '" title="Use a code from your stock or mark as sent">Mark paid</button> <button class="btn btn-r btn-xs" data-deny="' + w.id + '">Deny</button>' : w.status === 'Processing' && w.giftOrder ? '<button class="btn btn-o btn-xs" data-crpay="' + w.id + '" data-wallet="' + esc(w.giftOrder.wallet) + '" data-amt="' + esc(w.giftOrder.amount) + '" data-coin="' + esc(w.giftOrder.coin) + '">Pay order</button> <button class="btn btn-w btn-xs" data-pay="' + w.id + '">Mark paid</button>' : (w.status === 'Pending' && (w.cryptoCur = w.cryptoCur || guessCur(w)) ? '<button class="btn btn-g btn-xs" data-np="' + w.id + '" data-usd="' + w.usd + '" data-cur="' + esc(w.cryptoCur) + '" data-addr="' + esc(w.address) + '" data-can="' + (w.canSend ? 1 : 0) + '">Pay ' + esc(w.cryptoCur.toUpperCase()) + '</button> <button class="btn btn-w btn-xs" data-pay="' + w.id + '" title="Mark as paid (you sent it yourself)">Mark paid</button> <button class="btn btn-r btn-xs" data-deny="' + w.id + '">Deny</button>' : w.status === 'Pending' || w.status === 'Processing' ? '<button class="btn btn-g btn-xs" data-pay="' + w.id + '">' + (w.status === 'Processing' ? 'Mark paid' : 'Pay') + '</button> <button class="btn btn-r btn-xs" data-deny="' + w.id + '">Deny</button>' : '<button class="btn btn-w btn-xs" data-reopen="' + w.id + '">Reopen</button>')) + '</td></tr>';
+            '<td><span class="mono">' + esc(w.address || '—') + '</span><div>' + (w.txHash || w.status === 'Processing' ? U.payRef(w) : (w.note ? '<span class="muted">' + esc(w.note) + '</span>' : '')) + '</div>' + (w.payoutId ? '<div class="muted">Payout ID ' + esc(w.payoutId) + '</div>' : '') + '</td><td>' + U.bd(w.userStatus) + ' <span class="muted">life ' + U.c(w.userLifetime) + '</span></td><td>' + U.bd(w.status) + '</td>' +
+            '<td style="white-space:nowrap">' + (w.status === 'Pending' && w.gbBrand ? '<button class="btn btn-g btn-xs" data-gb="' + w.id + '" title="Send this gift card from your Giftbit balance">Send card</button> <button class="btn btn-r btn-xs" data-deny="' + w.id + '">Deny</button>' : (w.status === 'Pending' && (w.cryptoCur = w.cryptoCur || guessCur(w)) ? '<button class="btn btn-g btn-xs" data-np="' + w.id + '" data-usd="' + w.usd + '" data-cur="' + esc(w.cryptoCur) + '" data-addr="' + esc(w.address) + '" data-can="' + (w.canSend ? 1 : 0) + '">Pay ' + esc(w.cryptoCur.toUpperCase()) + '</button> <button class="btn btn-w btn-xs" data-pay="' + w.id + '" title="Mark as paid (you sent it yourself)">Mark paid</button> <button class="btn btn-r btn-xs" data-deny="' + w.id + '">Deny</button>' : w.status === 'Pending' || w.status === 'Processing' ? '<button class="btn btn-g btn-xs" data-pay="' + w.id + '">' + (w.status === 'Processing' ? 'Mark paid' : 'Pay') + '</button> <button class="btn btn-r btn-xs" data-deny="' + w.id + '">Deny</button>' : '<button class="btn btn-w btn-xs" data-reopen="' + w.id + '">Reopen</button>')) + '</td></tr>';
         }), 'Nothing here.')) +
-        '<p class="muted">Coins shown = total charged (value + fee). <b>Pay LTC / BTC / ...</b> = sends the coins from your NOWPayments balance straight to the member&#39;s wallet; the transaction hash then shows automatically. <b>Mark paid</b> = you sent it yourself (PayPal, or crypto by hand). <b>Buy card</b> = buys a real gift card on Cryptorefills (emailed to the member, code shown in their history); you pay the order in crypto, from NOWPayments in one click or from any wallet. For gift cards, a matching code from Rewards &amp; Stock is attached automatically. Deny = coins go back to the member. The member gets an email either way.</p>';
+        '<p class="muted">Coins shown = total charged (value + fee). <b>Pay LTC / BTC / ...</b> = sends the coins from your NOWPayments balance straight to the member&#39;s wallet; the transaction hash then shows automatically. <b>Mark paid</b> = you sent it yourself (PayPal, or crypto by hand). <b>Send card</b> = sends the gift card from your Giftbit balance; the member gets a link to reveal the code. For gift cards, a matching code from Rewards &amp; Stock is attached automatically. Deny = coins go back to the member. The member gets an email either way.</p>';
       $$('[data-s]').forEach(function (b) { b.onclick = function () { location.hash = 'withdrawals/' + b.getAttribute('data-s'); }; });
       $('#wsync').onclick = function () { var b = this; U.busy(b, true); syncFromBrowser().then(function (n) { alert(n + ' payout(s) updated.'); P.withdrawals(st || 'All'); }).catch(function (e) { U.busy(b, false); alert(e.message); }); };
       bindUsers();
@@ -257,8 +180,10 @@
       }
       $$('[data-pay]').forEach(function (b) { b.onclick = function () { set(b.getAttribute('data-pay'), 'Paid', 'Optional note for the member (TX hash / gift card code). Leave blank to auto-attach a stock code:'); }; });
       $$('[data-deny]').forEach(function (b) { b.onclick = function () { set(b.getAttribute('data-deny'), 'Denied', 'Reason (shown to member):'); }; });
-      $$('[data-cr]').forEach(function (b) { b.onclick = function () { U.busy(b, true); buyCard(b.getAttribute('data-cr')).then(function (msg) { if (msg) alert(msg); menu(); P.withdrawals('Processing'); }).catch(function (e) { U.busy(b, false); alert(e.message); }); }; });
-      $$('[data-crpay]').forEach(function (b) { b.onclick = function () { U.busy(b, true); payGiftOrder(b.getAttribute('data-crpay'), b.getAttribute('data-wallet'), b.getAttribute('data-amt'), b.getAttribute('data-coin')).then(function (msg) { alert(msg); P.withdrawals('Processing'); }).catch(function (e) { U.busy(b, false); alert(e.message); }); }; });
+      $$('[data-gb]').forEach(function (b) { b.onclick = function () {
+        if (!confirm('Send this gift card now? Its value is taken from your Giftbit balance and the member gets the link right away.')) return;
+        U.busy(b, true); api('adminGiftbitSend', { id: b.getAttribute('data-gb') }).then(function () { menu(); P.withdrawals('Paid'); }).catch(function (e) { U.busy(b, false); alert(e.message); });
+      }; });
       $$('[data-np]').forEach(function (b) { b.onclick = function () {
         var cur = b.getAttribute('data-cur').toUpperCase(), id = b.getAttribute('data-np');
         if (b.getAttribute('data-can') !== '1') { alert('NOWPayments is not set up yet. Go to Crypto Payouts, save your API key, email, password (and 2FA secret), then try again. Or use "Mark paid" if you sent it yourself.'); return; }
@@ -377,7 +302,6 @@
           '<label>Ask member for (blank = nothing)<input type="text" name="field" value="' + esc(x.field) + '" placeholder="LTC wallet address"></label><label>Color<input type="text" name="color" value="' + esc(x.color) + '"></label><label>Order<input type="number" name="sort" value="' + x.sort + '"></label></div>' +
           '<div class="g2"><label>Logo image URL (optional)<input type="text" name="logo" value="' + esc(x.logo || '') + '"></label>' +
           '<label>Instant payout coin (NOWPayments code, e.g. ltc, doge, sol, btc, usdttrc20 — blank = manual)<input type="text" name="payCurrency" value="' + esc(x.payCurrency || '') + '"></label></div>' +
-          '<div class="g2"><label>Cryptorefills product name (gift cards; exact, e.g. Amazon.com, Steam, Roblox, Google Play, Xbox)<input type="text" name="crBrand" value="' + esc(x.crBrand || '') + '"></label><label>Cryptorefills country (US, GB, CA...)<input type="text" name="crCountry" value="' + esc(x.crCountry || '') + '" maxlength="2"></label></div>' +
           '<label class="ck"><input type="checkbox" name="active"' + (x.active ? ' checked' : '') + '> Active</label><p class="msg hidden"></p><div><button class="btn btn-g" type="submit">Save Reward</button></div></form>';
         $('#rf').onsubmit = function (e) { e.preventDefault(); var f = this; api('adminSaveReward', { reward: U.fd(f) }).then(function () { P.rewards(); }).catch(function (x2) { U.say($('.msg', f), x2.message); }); };
       }
@@ -429,6 +353,30 @@
   };
 
   // ---------- crypto payouts (NOWPayments) ----------
+  P.giftbit = function () {
+    Promise.all([api('adminGiftbitStatus'), api('adminSettings')]).then(function (res) {
+      var o = res[0], st = {}; (res[1] || []).forEach(function (x) { st[x.key] = x.value; });
+      var fund = (o.funds || []).map(function (f) { return '<div class="stat"><span>' + esc(f.currency) + ' available</span><b>$' + f.available.toFixed(2) + '</b>' + (f.pending ? '<small class="muted">pending $' + f.pending.toFixed(2) + '</small>' : '') + '</div>'; }).join('');
+      function inp(k, label) { return '<label>' + label + '<input type="text" name="' + k + '" value="' + esc(st[k] == null ? '' : st[k]) + '"></label>'; }
+      function sel(k, label, a, b) { return '<label>' + label + '<select name="' + k + '"><option value="true"' + (st[k] === 'true' ? ' selected' : '') + '>' + a + '</option><option value="false"' + (st[k] !== 'true' ? ' selected' : '') + '>' + b + '</option></select></label>'; }
+      pane.innerHTML = U.box('<span>Gift cards — Giftbit</span><span>' + U.bd(o.keySaved ? 'on' : 'off', o.keySaved ? 'KEY SAVED' : 'NO KEY') + ' ' + U.bd(o.testbed ? 'Pending' : 'on', o.testbed ? 'TESTBED' : 'LIVE') + '</span>',
+          '<div class="pad">' + (o.error ? '<p class="msg err">' + esc(o.error) + '</p>' : '') + (fund ? '<div class="stats" style="margin-bottom:10px">' + fund + '</div>' : '') +
+          '<form class="f" id="gbk"><label>Giftbit API key ' + (o.keySaved ? '<span class="bd b-on">saved</span>' : '<span class="bd b-off">not set</span>') + '<input type="password" name="key" autocomplete="off" placeholder="' + (o.keySaved ? 'paste a new key to replace' : 'paste your Giftbit API key') + '"></label>' +
+          '<div class="inl"><button class="btn btn-g" type="submit">Save key</button>' + (o.keySaved ? '<button class="btn btn-r btn-xs" type="button" id="gbclr">Remove key</button>' : '') + '<p class="msg hidden"></p></div></form></div>') +
+        U.box('Settings', '<form class="f pad" id="gbs"><div class="g3">' + sel('gbCatalog', 'Gift cards on Cashout', 'Giftbit catalog', 'Off (use Rewards & Stock)') + sel('gbTestbed', 'Server', 'Testbed (free test money)', 'Live (real money)') + inp('gbFeePercent', 'Extra fee % (points)') + '</div>' +
+          '<div class="g3">' + inp('gbMinUsd', 'Smallest card ($)') + inp('gbMaxUsd', 'Largest card ($)') + sel('gbAutoSend', 'Send automatically', 'Yes, small cards instantly', 'No, I approve each one') + '</div>' +
+          '<div class="g3">' + inp('gbAutoMaxUsd', 'Auto-send up to ($)') + inp('gbAutoLevel', 'Auto-send from member level') + '<span></span></div>' +
+          '<div class="inl"><button class="btn btn-b" type="submit">Save settings</button><p class="msg hidden"></p></div></form>') +
+        U.box('How it works', '<div class="pad"><ol style="margin:0;padding-left:18px;line-height:1.8">' +
+          '<li>Sign up free on the <a href="https://testbedapp.giftbit.com/register/registerGiver" target="_blank" rel="noopener">Giftbit Testbed</a> (free test balance), then go to <b>Account → API keys</b> and paste the key above.</li>' +
+          '<li>Members pick any card (Visa, Mastercard, Amazon, …) on Cashout. Requests appear in <a href="#withdrawals">Withdrawals</a> with a <b>Send card</b> button (or go out instantly if auto-send is on).</li>' +
+          '<li>The member gets a link (email + Withdrawal History) to reveal the code. The value comes from your Giftbit balance.</li>' +
+          '<li>Going live: create a production account at <a href="https://app.giftbit.com/register/registerGiver" target="_blank" rel="noopener">app.giftbit.com</a> (business check), add funds, paste the <b>live</b> API key and set Server to Live.</li></ol></div>');
+      $('#gbk').onsubmit = function (e) { e.preventDefault(); var f = this, m = $('.msg', f); api('adminSaveGiftbitKey', { key: f.key.value }).then(function () { P.giftbit(); }).catch(function (x) { U.say(m, x.message); }); };
+      var c = $('#gbclr'); if (c) c.onclick = function () { if (confirm('Remove the Giftbit API key? Gift cards stop working until you add one.')) api('adminSaveGiftbitKey', { clear: true }).then(function () { P.giftbit(); }); };
+      $('#gbs').onsubmit = function (e) { e.preventDefault(); var f = this; api('adminSaveSettings', { settings: U.fd(f) }).then(function () { P.giftbit(); }).catch(function (x) { U.say($('.msg', f), x.message); }); };
+    }).catch(fail);
+  };
   P.payouts = function (check) {
     api('adminPayoutStatus', { check: check === 'check' }).then(function (o) {
       function key(k, label, type) { return '<label>' + label + ' ' + (o.keys[k] ? '<span class="bd b-on">saved</span>' : '<span class="bd b-off">not set</span>') +

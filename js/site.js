@@ -216,8 +216,8 @@
         '<div class="dstat"><span>Pending</span><b>' + w.filter(function (x) { return x.status === 'Pending' || x.status === 'Processing'; }).length + '</b></div><div class="dstat"><span>Paid</span><b>' + w.filter(function (x) { return x.status === 'Paid'; }).length + '</b></div></div></div></div>';
       var cat = U.meData.giftCatalog || {};
       RCAT.forEach(function (c) {
-        var l = rewards.filter(function (r) { return r.category === c[0] && !(cat.on && c[0] === 'giftcard' && r.crBrand); });
-        if (c[0] === 'giftcard' && cat.on) { html += box('Gift Cards <span class="muted" style="font-weight:normal">— hundreds of brands, emailed to you</span>', '<div class="bb" id="gcat"><p class="muted">Loading gift cards...</p></div>'); }
+        var l = rewards.filter(function (r) { return r.category === c[0] && !(cat.on && c[0] === 'giftcard'); });
+        if (c[0] === 'giftcard' && cat.on) { html += box('Gift Cards <span class="muted" style="font-weight:normal">— Visa, Mastercard &amp; hundreds of brands from $' + cat.minUsd + '</span>', '<div class="bb" id="gcat"><p class="muted">Loading gift cards...</p></div>'); }
         if (l.length) html += box(c[1], '<div class="bb"><div class="walls">' + l.map(function (r) {
           return '<div class="wall' + (r.active ? '' : ' off') + '" data-rw="' + esc(r.id) + '"><div class="lb"><img src="' + esc(r.logo || U.payIcon(r.name)) + '" alt="" style="height:34px"></div><div class="nm">' + esc(r.name) + '</div>' +
             '<div class="ds">from ' + U.usd(r.denoms[0] || r.minCoins) + (r.feeCoins ? ' · fee ' + U.c(r.feeCoins) : ' · no fee') + (r.instant ? '<br><span class="y">&#9889; Instant · Lv ' + ((U.meData.instant || {}).level || 5) + '+</span>' : '') + '</div><a class="btn btn-o btn-xs" href="#">' + (r.active ? 'Withdraw' : 'Unavailable') + '</a></div>';
@@ -257,74 +257,57 @@
   }
 
 
-  // =============== GIFT CARD CATALOG (live from Cryptorefills) ===============
-  var CRAPI = 'https://api.cryptorefills.com', gcCache = {};
-  function crGet(cat, path) {
-    return fetch(CRAPI + path, { headers: { 'X-Cr-Application': cat.partnerId, 'X-Cr-Version': 'cashblitz-1' } }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
-  }
+
+  // =============== GIFT CARD CATALOG (Giftbit) ===============
   function giftCatalog(cat) {
-    var el = $('#gcat'), country = cat.countries[0] || 'US', q = '', group = 'all', shown = 36;
-    function load() {
-      if (gcCache[country]) return draw();
-      el.innerHTML = '<p class="muted">Loading gift cards...</p>';
-      crGet(cat, '/v2/brands?country_code=' + encodeURIComponent(country)).then(function (b) {
-        var seen = {}, list = (b.all_brands || []).filter(function (x) { if (x.kind !== 'giftcard' || x.is_out_of_stock || seen[x.brand]) return false; seen[x.brand] = 1; return /^\$/.test(String(x.min || '')); });
-        gcCache[country] = list; draw();
-      }).catch(function () { el.innerHTML = '<p class="msg err">Gift cards could not be loaded right now. Please try again in a minute.</p>'; });
+    var el = $('#gcat'), q = '', off = 0, list = [], total = 0, seq = 0;
+    function load(more) {
+      var my = ++seq;
+      if (!more) { off = 0; list = []; el.innerHTML = '<p class="muted">Loading gift cards...</p>'; }
+      api('giftBrands', { search: q, offset: off }).then(function (r) { if (my !== seq) return; total = r.total; list = list.concat(r.brands); off = r.offset + r.brands.length; draw(); })
+        .catch(function (e) { el.innerHTML = '<p class="msg err">' + esc(e.message) + '</p>'; });
     }
     function draw() {
-      var all = gcCache[country], cats = {};
-      all.forEach(function (x) { cats[x.category] = (cats[x.category] || 0) + 1; });
-      var top = Object.keys(cats).sort(function (a, b) { return cats[b] - cats[a]; }).slice(0, 8);
-      var list = all.filter(function (x) { return (group === 'all' || x.category === group) && (!q || String(x.brand).toLowerCase().indexOf(q) >= 0); });
-      el.innerHTML = '<div class="inl" style="margin-bottom:10px;flex-wrap:wrap">' + (cat.countries.length > 1 ? '<select id="gcc">' + cat.countries.map(function (c) { return '<option' + (c === country ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>' : '') +
-        '<input type="text" id="gcq" placeholder="Search ' + all.length + ' gift cards..." value="' + esc(q) + '" style="flex:1;min-width:180px"></div>' +
-        '<div class="tabs" style="margin-bottom:10px;flex-wrap:wrap">' + ['all'].concat(top).map(function (c) { return '<button type="button" data-g="' + esc(c) + '"' + (c === group ? ' class="on"' : '') + '>' + esc(c === 'all' ? 'All' : c.replace(/_/g, ' ').replace(/\b\w/g, function (m) { return m.toUpperCase(); })) + '</button>'; }).join('') + '</div>' +
-        (list.length ? '<div class="walls">' + list.slice(0, shown).map(function (x, i) {
-          return '<div class="wall" data-gi="' + i + '"><div class="lb" style="background:' + esc(x.bg_color || '#fff') + '"><img src="' + esc(x.logo_url) + '" alt="' + esc(x.brand) + '" loading="lazy" style="max-height:44px;max-width:90%"></div><div class="nm">' + esc(x.brand) + '</div><div class="ds">' + esc(x.min) + (x.max && x.max !== x.min ? ' – ' + esc(x.max) : '') + '</div><a class="btn btn-o btn-xs" href="#">Withdraw</a></div>';
-        }).join('') + '</div>' + (list.length > shown ? '<div style="text-align:center;margin-top:10px"><button class="btn btn-k" type="button" id="gcm">Show more (' + (list.length - shown) + ')</button></div>' : '') : '<p class="muted">No gift cards match.</p>') +
+      el.innerHTML = '<div class="inl" style="margin-bottom:10px"><input type="text" id="gcq" placeholder="Search gift cards (Visa, Amazon, Starbucks...)" value="' + esc(q) + '" style="flex:1"></div>' +
+        (list.length ? '<div class="walls">' + list.map(function (x, i) {
+          return '<div class="wall" data-gi="' + i + '"><div class="lb" style="background:#fff">' + (x.image ? '<img src="' + esc(x.image) + '" alt="' + esc(x.name) + '" loading="lazy" style="max-height:48px;max-width:92%">' : '<b style="color:#333">' + esc(x.name) + '</b>') + '</div><div class="nm">' + esc(x.name) + '</div><a class="btn btn-o btn-xs" href="#">Withdraw</a></div>';
+        }).join('') + '</div>' + (off < total ? '<div style="text-align:center;margin-top:10px"><button class="btn btn-k" type="button" id="gcm">Show more (' + (total - off) + ')</button></div>' : '') : '<p class="muted">No gift cards match.</p>') +
         '<div class="panel pad hidden" id="gcpick" style="margin-top:10px"></div>';
-      var qi = $('#gcq'); qi.oninput = function () { q = qi.value.trim().toLowerCase(); shown = 36; draw(); var n = $('#gcq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
-      var cc = $('#gcc'); if (cc) cc.onchange = function () { country = cc.value; q = ''; group = 'all'; load(); };
-      $$('[data-g]', el).forEach(function (b) { b.onclick = function () { group = b.getAttribute('data-g'); shown = 36; draw(); }; });
-      var more = $('#gcm'); if (more) more.onclick = function () { shown += 36; draw(); };
-      $$('[data-gi]', el).forEach(function (t) { $('a', t).onclick = function (e) { e.preventDefault(); $$('.wall', el).forEach(function (x) { x.classList.toggle('sel', x === t); }); pickGift(cat, country, list[Number(t.getAttribute('data-gi'))]); }; });
+      var qi = $('#gcq'), t;
+      qi.oninput = function () { clearTimeout(t); t = setTimeout(function () { q = qi.value.trim(); load(); }, 450); };
+      var more = $('#gcm'); if (more) more.onclick = function () { U.busy(more, true); load(true); };
+      $$('[data-gi]', el).forEach(function (tile) { $('a', tile).onclick = function (e) { e.preventDefault(); $$('.wall', el).forEach(function (x) { x.classList.toggle('sel', x === tile); }); pickGift(list[Number(tile.getAttribute('data-gi'))]); }; });
     }
     load();
   }
-  function pickGift(cat, country, brand) {
+  function pickGift(brand) {
     var bx = $('#gcpick'); bx.classList.remove('hidden'); bx.innerHTML = '<p class="muted">Loading amounts...</p>'; bx.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    crGet(cat, '/v5/products/country/' + encodeURIComponent(country) + '?family_name=' + encodeURIComponent(brand.family || brand.brand) + '&coin=' + encodeURIComponent(cat.coin) + '&lang=en').then(function (fams) {
-      var fam = (fams || []).filter(function (f) { return f.brand === brand.brand; })[0] || (fams || [])[0], opts = [], range = null;
-      (fam ? fam.products : []).forEach(function (p) {
-        var fv = p.face_value || {}, a = fv.amount || {};
-        if (fv.currency_code && fv.currency_code !== 'USD') return;
-        if (p.is_dynamic && p.range) range = { min: Math.max(Number(p.range.min), cat.minUsd), max: Math.min(Number(p.range.max), cat.maxUsd) };
-        else if (a.price && Number(a.price) >= cat.minUsd && Number(a.price) <= cat.maxUsd) opts.push(Number(a.price));
-      });
-      if (range && range.min <= range.max) [5, 10, 15, 20, 25, 50, 100].forEach(function (v) { if (v >= range.min && v <= range.max && opts.indexOf(v) < 0) opts.push(v); });
-      opts.sort(function (a, b) { return a - b; });
-      if (!opts.length && !(range && range.min <= range.max)) { bx.innerHTML = '<p class="msg info">' + esc(brand.brand) + ' is not available in the $' + cat.minUsd + '–$' + cat.maxUsd + ' range right now. Pick another card.</p>'; return; }
-      var cpd = U.cpd, sel = opts[0] || range.min;
-      function pts(v) { var b = v * cpd; return Math.round(b + b * (cat.feePct || 0) / 100); }
-      bx.innerHTML = '<div class="inl" style="gap:12px;margin-bottom:8px"><div style="background:' + esc(brand.bg_color || '#fff') + ';padding:6px 10px;border-radius:3px"><img src="' + esc(brand.logo_url) + '" alt="" style="height:30px"></div><h3 style="margin:0">' + esc(brand.brand) + ' (' + esc(country) + ')</h3></div>' +
+    api('giftBrand', { code: brand.code }).then(function (b) {
+      var opts = b.options.slice(), range = b.range;
+      if (range) [1, 2, 5, 10, 15, 20, 25, 50, 100].forEach(function (v) { if (v >= range.min && v <= range.max && opts.indexOf(v) < 0) opts.push(v); });
+      opts.sort(function (a, c) { return a - c; });
+      if (!opts.length) { bx.innerHTML = '<p class="msg info">' + esc(b.name) + ' is not available in our price range right now. Pick another card.</p>'; return; }
+      var sel = opts[0];
+      function pts(v) { var x = v * U.cpd; return Math.round(x + x * (b.feePct || 0) / 100); }
+      bx.innerHTML = '<div class="inl" style="gap:12px;margin-bottom:8px">' + (b.image ? '<div style="background:#fff;padding:4px 8px;border-radius:6px"><img src="' + esc(b.image) + '" alt="" style="height:34px"></div>' : '') + '<h3 style="margin:0">' + esc(b.name) + '</h3></div>' +
         '<div class="denoms">' + opts.map(function (v) { return '<div class="denom" data-v="' + v + '"><b>$' + v + '</b><span>' + U.c(pts(v)) + ' pts</span></div>'; }).join('') + '</div>' +
-        (range && range.min <= range.max ? '<div class="inl" style="margin-top:8px"><span class="muted">Other amount ($' + range.min + '–$' + range.max + '):</span><input type="number" id="gcamt" min="' + range.min + '" max="' + range.max + '" step="1" style="width:110px"></div>' : '') +
+        (range ? '<div class="inl" style="margin-top:8px"><span class="muted">Other amount ($' + range.min + '–$' + range.max + '):</span><input type="number" id="gcamt" min="' + range.min + '" max="' + range.max + '" step="0.01" style="width:110px"></div>' : '') +
         '<div class="cost"><div class="sum"><div class="kv"><span>Card value</span><b id="gcv"></b></div><div class="kv" style="border:0"><span>Cost</span><b class="y" id="gct"></b></div></div>' +
-        '<div class="f" style="flex:1;min-width:200px"><span class="muted">Emailed to <b>' + esc(me.email) + '</b> and shown in your Withdrawal History, usually within 24 hours.</span><p class="msg hidden" id="gcm2"></p></div>' +
+        '<div class="f" style="flex:1;min-width:200px"><span class="muted">You get a link to reveal your code, by email to <b>' + esc(me.email) + '</b> and in Withdrawal History.</span>' + (b.disclaimer ? '<span class="muted" style="font-size:11px">' + esc(b.disclaimer) + '</span>' : '') + '<p class="msg hidden" id="gcm2"></p></div>' +
         '<button class="btn btn-o btn-lg" id="gcbuy" type="button">Request Gift Card</button></div>';
-      function set(v) { sel = Number(v); $$('.denom', bx).forEach(function (d) { d.classList.toggle('sel', Number(d.getAttribute('data-v')) === sel); }); $('#gcv').textContent = '$' + sel.toFixed(2); $('#gct').textContent = U.c(pts(sel)) + ' pts'; }
+      function set(v) { sel = Math.round(Number(v) * 100) / 100; $$('.denom', bx).forEach(function (d) { d.classList.toggle('sel', Number(d.getAttribute('data-v')) === sel); }); $('#gcv').textContent = '$' + sel.toFixed(2); $('#gct').textContent = U.c(pts(sel)) + ' pts'; }
       $$('.denom', bx).forEach(function (d) { d.onclick = function () { var c = $('#gcamt'); if (c) c.value = ''; set(d.getAttribute('data-v')); }; });
-      var ca = $('#gcamt'); if (ca) ca.oninput = function () { var v = Math.round(Number(ca.value)); if (v >= range.min && v <= range.max) set(v); };
+      var ca = $('#gcamt'); if (ca) ca.oninput = function () { var v = Number(ca.value); if (v >= range.min && v <= range.max) set(v); };
       set(sel);
       $('#gcbuy').onclick = function () {
-        var b = this; if (!confirm('Request a $' + sel + ' ' + brand.brand + ' gift card for ' + U.c(pts(sel)) + ' points?')) return;
-        U.busy(b, true);
-        api('withdraw', { reward: 'cryptorefills', brand: brand.brand, country: country, usd: sel }).then(function (x) {
-          U.me = me = x.user; U.paint(); R.cashout(); setTimeout(function () { alert('Request sent! Your ' + brand.brand + ' gift card will be emailed to you and shown in Withdrawal History.'); }, 60);
-        }).catch(function (x) { U.busy(b, false); U.say('#gcm2', x.message); });
+        var btn = this; if (!confirm('Request a $' + sel.toFixed(2) + ' ' + b.name + ' gift card for ' + U.c(pts(sel)) + ' points?')) return;
+        U.busy(btn, true);
+        api('withdraw', { reward: 'giftbit', code: b.code, usd: sel }).then(function (x) {
+          U.me = me = x.user; U.paint(); R.cashout();
+          setTimeout(function () { alert(x.instant ? 'Done! Open your gift card from Withdrawal History (we emailed the link too).' : 'Request sent! You\'ll get the gift card link by email once it\'s approved.'); }, 60);
+        }).catch(function (x) { U.busy(btn, false); U.say('#gcm2', x.message); });
       };
-    }).catch(function () { bx.innerHTML = '<p class="msg err">Could not load amounts. Try again.</p>'; });
+    }).catch(function (e) { bx.innerHTML = '<p class="msg err">' + esc(e.message) + '</p>'; });
   }
 
   // =============== PUBLIC: proofs, contests, forum ===============

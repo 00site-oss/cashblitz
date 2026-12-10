@@ -37,6 +37,7 @@
     bnbbsc: 'https://bscscan.com/tx/', ton: 'https://tonviewer.com/transaction/', bch: 'https://blockchair.com/bitcoin-cash/transaction/', xrp: 'https://xrpscan.com/tx/' };
   /* Shows a withdrawal's payment reference: blockchain hash (linked to an explorer), else note/address. */
   U.payRef = function (w) {
+    if (w.giftLink) return '<a class="btn btn-g btn-xs" target="_blank" rel="noopener" href="' + U.esc(w.giftLink) + '">Open gift card</a>';
     if (w.txHash) {
       var short = w.txHash.slice(0, 10) + '…' + w.txHash.slice(-6), url = EXPLORER[String(w.currency).toLowerCase()];
       var demo = String(w.payoutId).indexOf('DEMO-') === 0;
