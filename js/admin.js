@@ -3,7 +3,7 @@
   var U = CB.ui, api = CB.api, $ = U.$, $$ = U.$$, esc = U.esc, T = U.table, box = U.box;
   var pane, P = {}, cur = 'overview';
   var IC = U.ic;
-  var MENU = [['overview', 'Dashboard', '', IC.chart], ['users', 'Members', '', IC.users], ['withdrawals', 'Withdrawals', 'pendingCount', IC.wallet], ['payouts', 'Crypto Payouts', '', IC.coins], ['giftcards', 'Gift Cards (Reloadly)', '', IC.cart], ['walls', 'Offerwalls', '', IC.list], ['postbacks', 'Postback Log', '', IC.link],
+  var MENU = [['overview', 'Dashboard', '', IC.chart], ['users', 'Members', '', IC.users], ['withdrawals', 'Withdrawals', 'pendingCount', IC.wallet], ['payouts', 'Crypto Payouts', '', IC.coins], ['giftbit', 'Gift Cards (Giftbit)', '', IC.cart], ['walls', 'Offerwalls', '', IC.list], ['postbacks', 'Postback Log', '', IC.link],
     ['promos', 'Promo Codes', '', IC.tag], ['rewards', 'Rewards & Stock', '', IC.cart], ['leaderboard', 'Contests', '', IC.trophy], ['chat', 'Chat', '', IC.chat], ['tickets', 'Support Tickets', 'openTickets', IC.ticket],
     ['settings', 'Settings', '', IC.gear], ['logs', 'Admin Logs', '', IC.log]];
   var WCATS = ['tasks', 'offers', 'surveys', 'games', 'videos'];
@@ -167,9 +167,9 @@
         T(['Requested', 'Member', 'Reward', 'Coins', 'Value', 'Send to', 'Member info', 'Status', ''], l.map(function (w) {
           return '<tr><td>' + U.dt(w.requested) + '</td><td>' + ulink(w.username, w.userId) + '</td><td>' + esc(w.rewardName) + '</td><td>' + U.c(w.coins) + '</td><td><b>$' + w.usd.toFixed(2) + '</b></td>' +
             '<td><span class="mono">' + esc(w.address || '—') + '</span><div>' + (w.txHash || w.status === 'Processing' ? U.payRef(w) : (w.note ? '<span class="muted">' + esc(w.note) + '</span>' : '')) + '</div>' + (w.payoutId ? '<div class="muted">Payout ID ' + esc(w.payoutId) + '</div>' : '') + '</td><td>' + U.bd(w.userStatus) + ' <span class="muted">life ' + U.c(w.userLifetime) + '</span></td><td>' + U.bd(w.status) + '</td>' +
-            '<td style="white-space:nowrap">' + (w.status === 'Pending' && w.giftProduct ? '<button class="btn btn-g btn-xs" data-gb="' + w.id + '" title="Buy this gift card from your Reloadly balance">Send card</button> <button class="btn btn-r btn-xs" data-deny="' + w.id + '">Deny</button>' : (w.status === 'Pending' && (w.cryptoCur = w.cryptoCur || guessCur(w)) ? '<button class="btn btn-g btn-xs" data-np="' + w.id + '" data-usd="' + w.usd + '" data-cur="' + esc(w.cryptoCur) + '" data-addr="' + esc(w.address) + '" data-can="' + (w.canSend ? 1 : 0) + '">Pay ' + esc(w.cryptoCur.toUpperCase()) + '</button> <button class="btn btn-w btn-xs" data-pay="' + w.id + '" title="Mark as paid (you sent it yourself)">Mark paid</button> <button class="btn btn-r btn-xs" data-deny="' + w.id + '">Deny</button>' : w.status === 'Pending' || w.status === 'Processing' ? '<button class="btn btn-g btn-xs" data-pay="' + w.id + '">' + (w.status === 'Processing' ? 'Mark paid' : 'Pay') + '</button> <button class="btn btn-r btn-xs" data-deny="' + w.id + '">Deny</button>' : '<button class="btn btn-w btn-xs" data-reopen="' + w.id + '">Reopen</button>')) + '</td></tr>';
+            '<td style="white-space:nowrap">' + (w.status === 'Pending' && w.gbBrand ? '<button class="btn btn-g btn-xs" data-gb="' + w.id + '" title="Send this gift card from your Giftbit balance">Send card</button> <button class="btn btn-r btn-xs" data-deny="' + w.id + '">Deny</button>' : (w.status === 'Pending' && (w.cryptoCur = w.cryptoCur || guessCur(w)) ? '<button class="btn btn-g btn-xs" data-np="' + w.id + '" data-usd="' + w.usd + '" data-cur="' + esc(w.cryptoCur) + '" data-addr="' + esc(w.address) + '" data-can="' + (w.canSend ? 1 : 0) + '">Pay ' + esc(w.cryptoCur.toUpperCase()) + '</button> <button class="btn btn-w btn-xs" data-pay="' + w.id + '" title="Mark as paid (you sent it yourself)">Mark paid</button> <button class="btn btn-r btn-xs" data-deny="' + w.id + '">Deny</button>' : w.status === 'Pending' || w.status === 'Processing' ? '<button class="btn btn-g btn-xs" data-pay="' + w.id + '">' + (w.status === 'Processing' ? 'Mark paid' : 'Pay') + '</button> <button class="btn btn-r btn-xs" data-deny="' + w.id + '">Deny</button>' : '<button class="btn btn-w btn-xs" data-reopen="' + w.id + '">Reopen</button>')) + '</td></tr>';
         }), 'Nothing here.')) +
-        '<p class="muted">Coins shown = total charged (value + fee). <b>Pay LTC / BTC / ...</b> = sends the coins from your NOWPayments balance straight to the member&#39;s wallet; the transaction hash then shows automatically. <b>Mark paid</b> = you sent it yourself (PayPal, or crypto by hand). <b>Send card</b> = buys the gift card from your Reloadly balance; the member gets the code by email and in their history. For gift cards, a matching code from Rewards &amp; Stock is attached automatically. Deny = coins go back to the member. The member gets an email either way.</p>';
+        '<p class="muted">Coins shown = total charged (value + fee). <b>Pay LTC / BTC / ...</b> = sends the coins from your NOWPayments balance straight to the member&#39;s wallet; the transaction hash then shows automatically. <b>Mark paid</b> = you sent it yourself (PayPal, or crypto by hand). <b>Send card</b> = sends the gift card from your Giftbit balance; the member gets a link to reveal the code. For gift cards, a matching code from Rewards &amp; Stock is attached automatically. Deny = coins go back to the member. The member gets an email either way.</p>';
       $$('[data-s]').forEach(function (b) { b.onclick = function () { location.hash = 'withdrawals/' + b.getAttribute('data-s'); }; });
       $('#wsync').onclick = function () { var b = this; U.busy(b, true); syncFromBrowser().then(function (n) { alert(n + ' payout(s) updated.'); P.withdrawals(st || 'All'); }).catch(function (e) { U.busy(b, false); alert(e.message); }); };
       bindUsers();
@@ -181,8 +181,8 @@
       $$('[data-pay]').forEach(function (b) { b.onclick = function () { set(b.getAttribute('data-pay'), 'Paid', 'Optional note for the member (TX hash / gift card code). Leave blank to auto-attach a stock code:'); }; });
       $$('[data-deny]').forEach(function (b) { b.onclick = function () { set(b.getAttribute('data-deny'), 'Denied', 'Reason (shown to member):'); }; });
       $$('[data-gb]').forEach(function (b) { b.onclick = function () {
-        if (!confirm('Send this gift card now? It is bought from your Reloadly balance and the member gets the code right away.')) return;
-        U.busy(b, true); api('adminGiftSend', { id: b.getAttribute('data-gb') }).then(function () { menu(); P.withdrawals('Paid'); }).catch(function (e) { U.busy(b, false); alert(e.message); });
+        if (!confirm('Send this gift card now? Its value is taken from your Giftbit balance and the member gets the link right away.')) return;
+        U.busy(b, true); api('adminGiftbitSend', { id: b.getAttribute('data-gb') }).then(function () { menu(); P.withdrawals('Paid'); }).catch(function (e) { U.busy(b, false); alert(e.message); });
       }; });
       $$('[data-np]').forEach(function (b) { b.onclick = function () {
         var cur = b.getAttribute('data-cur').toUpperCase(), id = b.getAttribute('data-np');
@@ -353,31 +353,28 @@
   };
 
   // ---------- crypto payouts (NOWPayments) ----------
-  P.giftcards = function () {
-    Promise.all([api('adminGiftStatus'), api('adminSettings')]).then(function (res) {
+  P.giftbit = function () {
+    Promise.all([api('adminGiftbitStatus'), api('adminSettings')]).then(function (res) {
       var o = res[0], st = {}; (res[1] || []).forEach(function (x) { st[x.key] = x.value; });
-      var fund = (o.funds || []).map(function (f) { return '<div class="stat"><span>Reloadly balance (' + esc(f.currency) + ')</span><b>' + f.available.toFixed(2) + '</b></div>'; }).join('');
+      var fund = (o.funds || []).map(function (f) { return '<div class="stat"><span>' + esc(f.currency) + ' available</span><b>$' + f.available.toFixed(2) + '</b>' + (f.pending ? '<small class="muted">pending $' + f.pending.toFixed(2) + '</small>' : '') + '</div>'; }).join('');
       function inp(k, label) { return '<label>' + label + '<input type="text" name="' + k + '" value="' + esc(st[k] == null ? '' : st[k]) + '"></label>'; }
       function sel(k, label, a, b) { return '<label>' + label + '<select name="' + k + '"><option value="true"' + (st[k] === 'true' ? ' selected' : '') + '>' + a + '</option><option value="false"' + (st[k] !== 'true' ? ' selected' : '') + '>' + b + '</option></select></label>'; }
-      pane.innerHTML = U.box('<span>Gift cards — Reloadly</span><span>' + U.bd(o.keySaved ? 'on' : 'off', o.keySaved ? 'KEYS SAVED' : 'NO KEYS') + ' ' + U.bd(o.sandbox ? 'Pending' : 'on', o.sandbox ? 'SANDBOX' : 'LIVE') + '</span>',
+      pane.innerHTML = U.box('<span>Gift cards — Giftbit</span><span>' + U.bd(o.keySaved ? 'on' : 'off', o.keySaved ? 'KEY SAVED' : 'NO KEY') + ' ' + U.bd(o.testbed ? 'Pending' : 'on', o.testbed ? 'TESTBED' : 'LIVE') + '</span>',
           '<div class="pad">' + (o.error ? '<p class="msg err">' + esc(o.error) + '</p>' : '') + (fund ? '<div class="stats" style="margin-bottom:10px">' + fund + '</div>' : '') +
-          '<form class="f" id="gbk"><div class="g2"><label>Client ID ' + (o.keySaved ? '<span class="bd b-on">saved</span>' : '<span class="bd b-off">not set</span>') + '<input type="text" name="clientId" autocomplete="off" placeholder="' + (o.keySaved ? 'leave blank to keep' : 'API client ID') + '"></label>' +
-          '<label>Client Secret<input type="password" name="clientSecret" autocomplete="off" placeholder="' + (o.keySaved ? 'leave blank to keep' : 'API client secret') + '"></label></div>' +
-          '<div class="inl"><button class="btn btn-g" type="submit">Save keys</button>' + (o.keySaved ? '<button class="btn btn-r btn-xs" type="button" id="gbclr">Remove keys</button><button class="btn btn-k btn-xs" type="button" id="gbsync">Check processing orders</button>' : '') + '<p class="msg hidden"></p></div></form></div>') +
-        U.box('Settings', '<form class="f pad" id="gbs"><div class="g3">' + sel('giftCatalog', 'Gift cards on Cashout', 'Reloadly catalog', 'Off (use Rewards & Stock)') + sel('giftSandbox', 'Keys are for', 'Sandbox (test)', 'Live (real money)') + inp('giftCountry', 'Catalog country (US)') + '</div>' +
-          '<div class="g3">' + inp('giftMinUsd', 'Smallest card ($)') + inp('giftMaxUsd', 'Largest card ($)') + inp('giftFeePercent', 'Extra fee % (points)') + '</div>' +
-          '<div class="g3">' + sel('giftAutoSend', 'Send automatically', 'Yes, small cards instantly', 'No, I approve each one') + inp('giftAutoMaxUsd', 'Auto-send up to ($)') + inp('giftAutoLevel', 'Auto-send from member level') + '</div>' +
+          '<form class="f" id="gbk"><label>Giftbit API key ' + (o.keySaved ? '<span class="bd b-on">saved</span>' : '<span class="bd b-off">not set</span>') + '<input type="password" name="key" autocomplete="off" placeholder="' + (o.keySaved ? 'paste a new key to replace' : 'paste your Giftbit API key') + '"></label>' +
+          '<div class="inl"><button class="btn btn-g" type="submit">Save key</button>' + (o.keySaved ? '<button class="btn btn-r btn-xs" type="button" id="gbclr">Remove key</button>' : '') + '<p class="msg hidden"></p></div></form></div>') +
+        U.box('Settings', '<form class="f pad" id="gbs"><div class="g3">' + sel('gbCatalog', 'Gift cards on Cashout', 'Giftbit catalog', 'Off (use Rewards & Stock)') + sel('gbTestbed', 'Server', 'Testbed (free test money)', 'Live (real money)') + inp('gbFeePercent', 'Extra fee % (points)') + '</div>' +
+          '<div class="g3">' + inp('gbMinUsd', 'Smallest card ($)') + inp('gbMaxUsd', 'Largest card ($)') + sel('gbAutoSend', 'Send automatically', 'Yes, small cards instantly', 'No, I approve each one') + '</div>' +
+          '<div class="g3">' + inp('gbAutoMaxUsd', 'Auto-send up to ($)') + inp('gbAutoLevel', 'Auto-send from member level') + '<span></span></div>' +
           '<div class="inl"><button class="btn btn-b" type="submit">Save settings</button><p class="msg hidden"></p></div></form>') +
         U.box('How it works', '<div class="pad"><ol style="margin:0;padding-left:18px;line-height:1.8">' +
-          '<li>Sign up free at <a href="https://www.reloadly.com/registration" target="_blank" rel="noopener">reloadly.com/registration</a>.</li>' +
-          '<li>In the Reloadly dashboard turn the <b>Sandbox</b> toggle on (test) or off (live), click <b>Developers → API Keys</b>, copy the <b>Client ID</b> and <b>Client Secret</b> and paste them above. Set "Keys are for" to match.</li>' +
-          '<li>Members pick any card on Cashout. Requests appear in <a href="#withdrawals">Withdrawals</a> with a <b>Send card</b> button (or go out instantly if auto-send is on).</li>' +
-          '<li>The card is bought from your Reloadly balance; the code goes to the member by email and into their Withdrawal History.</li>' +
-          '<li>Going live: add funds to your Reloadly account, paste the <b>live</b> keys and set "Keys are for" to Live.</li></ol></div>');
-      $('#gbk').onsubmit = function (e) { e.preventDefault(); var f = this, m = $('.msg', f); api('adminSaveGiftKeys', { clientId: f.clientId.value, clientSecret: f.clientSecret.value }).then(function () { P.giftcards(); }).catch(function (x) { U.say(m, x.message); }); };
-      var c = $('#gbclr'); if (c) c.onclick = function () { if (confirm('Remove the Reloadly keys? Gift cards stop working until you add them again.')) api('adminSaveGiftKeys', { clear: true }).then(function () { P.giftcards(); }); };
-      var sy = $('#gbsync'); if (sy) sy.onclick = function () { U.busy(sy, true); api('adminGiftSync').then(function (r) { alert(r.updated + ' order(s) updated.'); P.giftcards(); }).catch(function (x) { U.busy(sy, false); alert(x.message); }); };
-      $('#gbs').onsubmit = function (e) { e.preventDefault(); var f = this; api('adminSaveSettings', { settings: U.fd(f) }).then(function () { P.giftcards(); }).catch(function (x) { U.say($('.msg', f), x.message); }); };
+          '<li>Sign up free on the <a href="https://testbedapp.giftbit.com/register/registerGiver" target="_blank" rel="noopener">Giftbit Testbed</a> (free test balance), then go to <b>Account → API keys</b> and paste the key above.</li>' +
+          '<li>Members pick any card (Visa, Mastercard, Amazon, …) on Cashout. Requests appear in <a href="#withdrawals">Withdrawals</a> with a <b>Send card</b> button (or go out instantly if auto-send is on).</li>' +
+          '<li>The member gets a link (email + Withdrawal History) to reveal the code. The value comes from your Giftbit balance.</li>' +
+          '<li>Going live: create a production account at <a href="https://app.giftbit.com/register/registerGiver" target="_blank" rel="noopener">app.giftbit.com</a> (business check), add funds, paste the <b>live</b> API key and set Server to Live.</li></ol></div>');
+      $('#gbk').onsubmit = function (e) { e.preventDefault(); var f = this, m = $('.msg', f); api('adminSaveGiftbitKey', { key: f.key.value }).then(function () { P.giftbit(); }).catch(function (x) { U.say(m, x.message); }); };
+      var c = $('#gbclr'); if (c) c.onclick = function () { if (confirm('Remove the Giftbit API key? Gift cards stop working until you add one.')) api('adminSaveGiftbitKey', { clear: true }).then(function () { P.giftbit(); }); };
+      $('#gbs').onsubmit = function (e) { e.preventDefault(); var f = this; api('adminSaveSettings', { settings: U.fd(f) }).then(function () { P.giftbit(); }).catch(function (x) { U.say($('.msg', f), x.message); }); };
     }).catch(fail);
   };
   P.payouts = function (check) {

@@ -120,19 +120,17 @@ FILES
    are just text labels — no logos are included. Only offer what you can
    actually buy and deliver.
 
-GIFT CARDS FROM RELOADLY (Visa, Mastercard, Amazon & thousands more, from $1)
----------------------------------------------------------------------------
- 1. Sign up free: https://www.reloadly.com/registration (keys are available right away).
- 2. Reloadly dashboard: Sandbox toggle ON = test keys, OFF = live keys. Developers > API Keys:
-    copy Client ID + Client Secret.
- 3. Admin > Gift Cards (Reloadly): paste both, Save. Set "Keys are for" Sandbox or Live.
-    Your Reloadly balance shows there.
- 4. Members see the catalog on Cashout (search, $1 minimum by default), pick card + amount.
-    Requests appear in Admin > Withdrawals > Pending with "Send card" (or are sent instantly if
-    auto-send is on: amount + member level limits).
- 5. The card is bought from your Reloadly balance; the code goes to the member by email and into
-    their Withdrawal History. Orders still processing are picked up by the 5-minute sync or the
-    "Check processing orders" button.
+GIFT CARDS FROM GIFTBIT (Visa, Mastercard, 1,500+ brands, from $1)
+-----------------------------------------------------------------
+ 1. Sign up free on the Giftbit Testbed: https://testbedapp.giftbit.com/register/registerGiver
+    (free test balance). Account > API keys > copy the key.
+ 2. Admin > Gift Cards (Giftbit): paste the key, Save. Your balance shows there.
+ 3. Members see the whole catalog on Cashout (search, $1 minimum by default), pick a card and
+    amount. The request appears in Admin > Withdrawals > Pending with "Send card".
+    Settings there: auto-send small cards (amount + member level limits), min/max, fee %.
+ 4. The member gets a link (email + Withdrawal History) to reveal the code.
+ 5. Going live: production account at https://app.giftbit.com/register/registerGiver
+    (business check), add funds, paste the LIVE key, set Server = Live.
  Your own codes in Rewards & Stock are used again if you set "Gift cards on Cashout" to Off.
 
 ADMIN "PAY" FOR CRYPTO (NOWPayments)
