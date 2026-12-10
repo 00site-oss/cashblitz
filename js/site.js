@@ -44,16 +44,16 @@
   // =============== HOME (2009 portal) ===============
   R.home = function () {
     var left = me
-      ? box('Welcome back, ' + esc(me.username) + '!', '<div class="bb"><div class="ucard" style="padding:0 0 8px"><img src="' + U.avImg(me.username) + '" alt=""><div><b>' + esc(me.username) + '</b><span>Level ' + me.level + '</span></div></div>' +
-          '<div class="kv"><span>Balance</span><b class="y">' + U.usd(me.balance) + '</b></div><div class="kv"><span>Points</span><b>' + U.c(me.balance) + '</b></div><a class="btn btn-g btn-blk" style="margin-top:10px" href="#dashboard">Go to Dashboard</a></div>')
+      ? box('Welcome back, ' + esc(me.username) + '!', '<div class="bb welcome"><div class="ucard"><img src="' + U.avImg(me.username) + '" alt=""><div><b>' + esc(me.username) + '</b><span>Level ' + me.level + '</span></div></div>' +
+          '<div class="kv"><span>Balance:</span><b class="y">' + U.usd(me.balance) + '</b></div><div class="kv"><span>Points:</span><b class="y">' + U.c(me.balance) + '</b></div><a class="btn btn-g btn-blk" href="#dashboard">Go to Dashboard</a></div>')
       : box('Free Membership Sign Up', '<form class="f bb signup" id="hj"><label>Username<input type="text" name="username" required maxlength="20" autocomplete="username"></label><label>Email<input type="email" name="email" required autocomplete="email"></label>' +
           '<label>Password<input type="password" name="password" required minlength="6" autocomplete="new-password"></label><label>Confirm<input type="password" name="password2" required autocomplete="new-password"></label>' +
           '<label class="ck"><input type="checkbox" name="agree"><span>I am 16+ and accept the <a href="#help/terms">Terms</a></span></label><p class="msg hidden"></p>' +
           '<button class="btn btn-g btn-blk" type="submit" id="hjb">Join &amp; Get Bonus!</button><span class="muted" style="text-align:center">Already a member? <a href="#" data-auth="login">Login</a></span></form>');
     view.innerHTML = '<div class="home3"><div class="col">' + left +
         box('Why ' + esc(SITE) + '?', '<ul class="checks bb"><li>Fast 24-Hour Payouts</li><li>Low $<span id="wmin">0.25</span> Minimum</li><li><span id="wref">10</span>% Referral Bonus</li><li>Hundreds of Daily Surveys</li><li>Free Daily Bonus &amp; Faucet</li></ul>') + '</div>' +
-      '<div class="col"><div class="hero"><div class="tx"><h1>Make money<br>from home<br>in 2009!</h1><ul class="checks"><li>100% Free - No Fees!</li><li>Surveys, Videos, Games &amp; Offers</li></ul>' +
-        (me ? '' : '<a class="btn btn-g" href="#" data-auth="join" style="margin-top:8px">Start Earning Now</a>') + '</div><img src="images/hero-laptop.svg" alt=""></div>' +
+      '<div class="col"><div class="hero"><div class="tx"><h1>Make money<br>from home</h1><p>The most trusted rewards platform since 2009.<br>100% Free &bull; No Fees.</p><div class="chips"><span>High-Paying Surveys</span><span>Instantly Paid via Crypto &amp; Cash</span></div>' +
+        (me ? '' : '<a class="btn btn-g" href="#" data-auth="join" style="margin-top:10px">Start Earning Now</a>') + '</div><img src="images/hero-laptop.svg" alt=""></div>' +
         box('How It Works', '<div class="steps"><div class="step"><div class="num">1</div><b>Register</b><span>Free account in 20 seconds</span></div><div class="step"><div class="num">2</div><b>Complete Tasks</b><span>Surveys, offers, games &amp; videos</span></div><div class="step"><div class="num">3</div><b>Cash Out</b><span>PayPal, crypto &amp; gift cards</span></div></div>') +
         box('Offer Wall Partners', '<div class="partners" id="hpart"><span class="muted">Loading...</span></div>') + '</div>' +
       '<div class="col">' + box('Live Payout Proofs', '<div class="proofs" id="hproof"><div class="pr muted">Loading...</div></div>', '<a href="#proof">all</a>') +
@@ -74,13 +74,13 @@
       $('#hjb') && ($('#hjb').innerHTML = 'Join &amp; Get ' + U.usd(st.signupBonus) + ' Bonus!');
       $('#wref').textContent = st.referralPercent;
       var mins = st.rewards.map(function (r) { return r.min; }); if (mins.length) $('#wmin').textContent = (Math.min.apply(null, mins) / U.cpd).toFixed(2);
-      $('#hproof').innerHTML = st.withdrawals.slice(0, 4).map(function (w) { return '<div class="pr"><img src="' + U.avImg(w.username) + '" alt=""><div><b>User: ' + esc(w.username) + '</b> - <em>$' + w.usd.toFixed(2) + '</em><small>via ' + esc(w.rewardName.replace(/ \(.*\)| Gift Card| Cash/g, '')) + '</small></div></div>'; }).join('') || '<div class="pr muted">No payouts yet.</div>';
-      $('#hpart').innerHTML = st.walls.slice(0, 6).map(function (w) { return '<div class="ptile" style="color:' + esc(w.color) + '">' + esc(w.name) + '</div>'; }).join('') || '<span class="muted">Offer walls coming soon.</span>';
-      $('#hpay').innerHTML = st.rewards.slice(0, 8).map(function (r) { return '<span style="color:' + esc(r.color) + '">' + esc(r.name.replace(/ \(.*\)| Gift Card| Cash/g, '')) + '</span>'; }).join('');
+      $('#hproof').innerHTML = st.withdrawals.slice(0, 4).map(function (w) { return '<div class="pr"><img src="' + U.avImg(w.username) + '" alt=""><div><b>' + esc(w.username) + '</b><small>via ' + esc(w.rewardName.replace(/ \(.*\)| Gift Card| Cash/g, '')) + '</small></div><em>$' + w.usd.toFixed(2) + '</em></div>'; }).join('') || '<div class="pr muted">No payouts yet.</div>';
+      $('#hpart').innerHTML = st.walls.slice(0, 6).map(function (w) { return '<div class="ptile"><i style="background:' + esc(w.color || '#3f7fc5') + '">' + esc(String(w.name).charAt(0)) + '</i>' + esc(w.name) + '</div>'; }).join('') || '<span class="muted">Offer walls coming soon.</span>';
+      var seenIc = {}; $('#hpay').innerHTML = st.rewards.map(function (r) { return U.payIcon(r.name); }).filter(function (ic) { if (seenIc[ic]) return false; seenIc[ic] = 1; return true; }).slice(0, 9).map(function (ic) { return '<span><img src="' + ic + '" alt=""></span>'; }).join('');
     }
     if (U.stats) fill(U.stats); U.onStats = fill;
     api('leaderboard', { period: 'alltime' }).then(function (lb) {
-      $('#hfame') && ($('#hfame').innerHTML = U.table(['#', 'Name', 'Earned'], lb.rows.slice(0, 6).map(function (r) { return '<tr><td>' + (r.rank <= 3 ? '<span class="y">&#9733;</span>' : r.rank) + '</td><td>' + esc(r.username) + '</td><td class="pos">' + U.usd(r.coins) + '</td></tr>'; }), 'No earners yet.'));
+      $('#hfame') && ($('#hfame').innerHTML = lb.rows.slice(0, 5).map(function (r) { return '<div class="fame"><i class="medal m' + Math.min(r.rank, 4) + '">#' + r.rank + '</i><b>' + esc(U.mask(r.username)) + '</b><em>' + U.usd(r.coins) + '</em></div>'; }).join('') || '<p class="muted pad">No earners yet.</p>');
     }).catch(function () {});
     if (!me && location.hash === '#login') U.authModal('login');
   };
