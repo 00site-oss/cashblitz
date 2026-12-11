@@ -462,3 +462,28 @@ table.t th { background: #163352; color: #a9c4de; border-color: #2a5480; } table
 .uw span { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .uw b { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 760px) { .ubox { gap: 2px; padding: 5px 6px; } .uw { gap: 6px; padding-right: 6px; font-size: 0; } .uw b { font-size: 13px; } .uw span { max-width: 82px; } .uw img { width: 30px; height: 30px; }
   .upts { gap: 4px; padding: 0 6px; font-size: 12px; } .nicons { gap: 3px; padding-left: 4px; } .nicons .ib { width: 30px; height: 30px; } }
+/* ===== clean member area ===== */
+.mem2 { display: flex; flex-direction: column; gap: 16px; } .mem2 > .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; } .mem2 > .col > .box { margin: 0; }
+.subnav { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; } .subnav::-webkit-scrollbar { display: none; }
+.subnav a { flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 20px; border: 1px solid #335f8c; background: #183859; color: #cfe0f1; font-weight: 600; font-size: 13px; }
+.subnav a svg { width: 15px; height: 15px; fill: currentColor; opacity: .85; }
+.subnav a:hover { border-color: #5a95cc; color: #fff; } .subnav a.on { background: linear-gradient(#58a5e6, #2f7cc5); border-color: #6bb3ee; color: #fff; }
+.dtop { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px; }
+.dbal { padding: 20px 22px; border-radius: 10px; border: 1px solid #4373a5; background: linear-gradient(#3a6b9e 0, #2a5684 50%, #234b75 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 6px 18px rgba(0,0,0,.3); }
+.dbal > span { color: #cfe0f1; font-size: 13px; } .dbal > b { display: block; font: 800 40px/1.1 'Inter', sans-serif; color: #fff; margin-top: 2px; }
+.dbal > small { display: block; color: #ffd24a; font-weight: 700; font-size: 14px; margin: 2px 0 14px; } .dbal .inl { gap: 8px; }
+.dmini { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.dmini > div { padding: 12px 14px; border-radius: 10px; border: 1px solid #3c6b9b; background: linear-gradient(#244c77, #1b3c61); }
+.dmini span { display: block; color: #a9c4de; font-size: 12.5px; } .dmini b { display: block; color: #fff; font: 700 22px 'Inter', sans-serif; margin-top: 2px; }
+.dmini .lvl { grid-column: 1 / -1; } .dmini .lvl span { color: #fff; font-weight: 700; font-size: 14px; } .dmini .lvl .bar { margin: 7px 0 5px; } .dmini small { color: #a9c4de; font-size: 12px; }
+.dgoal { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 10px; border: 1px solid #3c6b9b; background: linear-gradient(#224a74, #1b3c61); }
+.dgoal b { display: block; color: #fff; } .dgoal div > span { color: #a9c4de; font-size: 12.5px; } .dgoal .bar { margin: 0; }
+.mem2 .rsec { margin: 6px 0 0; }
+.egrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.etile { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; border: 1px solid #3c6b9b; background: linear-gradient(#2b5785, #1f4670); color: #fff; transition: border-color .12s, transform .12s; }
+.etile:hover { border-color: #6aaee8; transform: translateY(-1px); color: #fff; }
+.etile i { width: 42px; height: 42px; flex: none; border-radius: 9px; display: flex; align-items: center; justify-content: center; font: 800 18px 'Inter', sans-serif; font-style: normal; color: #fff; overflow: hidden; }
+.etile i img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.etile span { flex: 1; min-width: 0; } .etile b { display: block; font-size: 15px; } .etile small { display: block; color: #b9d0e6; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.etile em { flex: none; font-style: normal; font-weight: 700; font-size: 12px; padding: 6px 14px; border-radius: 6px; background: linear-gradient(#4caf50, #2e8b3a); box-shadow: inset 0 1px 0 rgba(255,255,255,.3); }
+@media (max-width: 760px) { .dtop, .egrid { grid-template-columns: minmax(0, 1fr); } .dbal > b { font-size: 34px; } .dgoal { grid-template-columns: minmax(0, 1fr) auto; } .dgoal .bar { grid-column: 1 / -1; grid-row: 2; } }

@@ -20,7 +20,7 @@
   function box(title, body, right) { return '<div class="box"><div class="bh"><span>' + title + '</span>' + (right || '') + '</div>' + body + '</div>'; }
   function head(title, right) { return '<div class="ph"><h2>' + esc(title) + '</h2>' + (right || '') + '</div>'; }
   /* Member pages get the sidebar; guests get a join prompt. */
-  function memPage(active, html) { view.innerHTML = me ? '<div class="mem">' + U.memSide(active) + '<div class="col">' + html + '</div></div>' : html; }
+  function memPage(active, html) { view.innerHTML = me ? '<div class="mem2">' + U.memSide(active) + '<div class="col">' + html + '</div></div>' : html; }
   function needLogin(title) {
     if (me) return false;
     view.innerHTML = '<div class="box" style="max-width:520px;margin:20px auto">' + '<div class="bh"><span>' + esc(title) + '</span></div><div class="bb" style="text-align:center"><p>Members only — create a free account or log in to continue.</p>' +
@@ -74,29 +74,22 @@
   };
 
   // =============== DASHBOARD ===============
-  function featIcon(w, i) { var colors = ['#3f7fc5', '#43a047', '#d0453c', '#7b4fb3', '#f08c1a', '#0f9d8a']; return '<span class="ic" style="background:' + esc(w.color || colors[i % 6]) + '">' + esc(String(w.name).charAt(0)) + '</span>'; }
   R.dashboard = function () {
     if (needLogin('Dashboard')) return;
     Promise.all([U.refreshMe(), api('dailyGoal'), api('offerwalls')]).then(function (res) {
-      var u = me = res[0], g = res[1], walls = res[2], d = U.meData.dash || { pendingUsd: 0, paidUsd: 0 };
-      var surveys = walls.filter(function (w) { return w.category === 'surveys' && !w.disabled; }), feat = walls.filter(function (w) { return w.category !== 'surveys' && !w.disabled; }).slice(0, 4);
-      var pct = Math.round(g.done / g.need * 100);
+      var u = me = res[0], g = res[1], walls = res[2].filter(function (w) { return !w.disabled; }), d = U.meData.dash || { pendingUsd: 0, paidUsd: 0 };
+      var pct = Math.round(g.done / g.need * 100), cols = ['#3f8fd6', '#43a047', '#e0663a', '#9c5bd1', '#d4a017', '#26a69a'];
+      var tiles = walls.slice(0, 8).map(function (w, i) {
+        return '<a class="etile" href="#wall/' + encodeURIComponent(w.id) + '"><i style="background:' + esc(w.color || cols[i % 6]) + '">' + (w.logo ? '<img src="' + esc(w.logo) + '" alt="">' : esc(String(w.name).charAt(0))) + '</i><span><b>' + esc(w.name) + '</b><small>' + esc(w.description || w.badge || 'Earn points') + '</small></span><em>Earn</em></a>';
+      }).join('');
       memPage('dashboard',
-        '<div class="box"><div class="bb"><div class="dstats"><div class="dstat big"><span>Available Balance</span><b>' + U.usd(u.balance) + '</b></div><div class="dstat"><span>Points</span><b>' + U.c(u.balance) + ' PTS</b></div>' +
-          '<div class="dstat"><span>Pending Cash</span><b>$' + d.pendingUsd.toFixed(2) + '</b></div><div class="dstat"><span>Lifetime Cashout</span><b>$' + d.paidUsd.toFixed(2) + '</b></div></div>' +
-          '<a class="btn btn-o btn-lg wdbtn" href="#cashout">Request Withdrawal</a></div></div>' +
-        box('Daily Goal Progress', '<div class="bb goal"><div class="bar"><div style="width:' + pct + '%"></div></div><p style="margin:6px 0 0"><b class="g">' + pct + '% Completed</b> - ' + g.done + ' of ' + g.need + ' tasks done' +
-          (g.coins ? ' for ' + U.usd(g.coins) + ' Daily Bonus!' : '') + ' <span class="muted">(offers, faucet claims &amp; the daily poll count)</span></p>' +
-          (g.claimed ? '<p class="msg ok" style="margin-top:6px">Bonus claimed today — come back tomorrow!</p>' : g.ready ? '<button class="btn btn-g" id="gclaim" type="button" style="margin-top:6px">Claim ' + U.usd(g.coins) + ' Bonus</button>' : '') + '<p class="msg hidden" id="gmsg"></p></div>') +
-        box('Top Daily Surveys', U.table(['Survey', 'Reward', 'Est. Time', ''], surveys.slice(0, 5).map(function (w, i) {
-          return '<tr><td><span class="wdot" style="background:' + esc(w.color) + '"></span>' + esc(w.name) + '</td><td class="pos">' + esc(w.badge || 'Up to $4.00') + '</td><td>' + esc(w.description || ['10 min', '5 min', '15 min'][i % 3]) + '</td><td><a class="btn btn-g btn-xs" href="#wall/' + encodeURIComponent(w.id) + '">Start Survey</a></td></tr>';
-        }), 'No survey walls are switched on yet.')) +
-        '<div class="two">' + box('Featured Tasks &amp; Offer Walls', '<div class="feat">' + (feat.length ? feat.map(function (w, i) {
-            return '<a class="ftile" href="#wall/' + encodeURIComponent(w.id) + '">' + featIcon(w, i) + '<span><b>' + esc(w.name) + (w.description ? ' — ' + esc(w.description) : '') + '</b><em>' + esc(w.badge || 'Earn points') + '</em></span></a>';
-          }).join('') : '') + '<a class="ftile" href="#checkin"><span class="ic" style="background:#43a047">F</span><span><b>Daily Faucet</b><em>+' + U.c(u.faucetAmount) + ' pts</em></span></a>' +
-          '<a class="ftile" href="#promo"><span class="ic" style="background:#c4920a">P</span><span><b>Promo Codes</b><em>Free points</em></span></a></div>') +
-        box('Live Member Shoutbox', '<div id="dshout"></div>', '<a href="#forum">forum</a>') + '</div>');
-      U.shoutbox($('#dshout'));
+        '<div class="dtop"><div class="dbal"><span>Your balance</span><b>' + U.usd(u.balance) + '</b><small>' + U.c(u.balance) + ' points</small>' +
+          '<div class="inl"><a class="btn btn-o" href="#cashout">Cash Out</a><a class="btn btn-b" href="#earn">Earn Points</a></div></div>' +
+          '<div class="dmini"><div><span>Pending</span><b>$' + d.pendingUsd.toFixed(2) + '</b></div><div><span>Cashed out</span><b>$' + d.paidUsd.toFixed(2) + '</b></div>' +
+          '<div class="lvl"><span>Level ' + u.level + '</span><div class="bar"><div style="width:' + u.levelPct + '%"></div></div><small>' + U.c(Math.max(0, u.nextLevelAt - u.lifetime)) + ' pts to level ' + (u.level + 1) + '</small></div></div></div>' +
+        '<div class="dgoal"><div><b>Daily goal</b><span>' + g.done + ' of ' + g.need + ' tasks' + (g.coins ? ' &rarr; ' + U.usd(g.coins) + ' bonus' : '') + '</span></div><div class="bar"><div style="width:' + pct + '%"></div></div>' +
+          (g.claimed ? '<span class="g">Claimed &#10003;</span>' : g.ready ? '<button class="btn btn-g btn-xs" id="gclaim" type="button">Claim</button>' : '<span class="muted">' + pct + '%</span>') + '</div><p class="msg hidden" id="gmsg"></p>' +
+        '<h2 class="rsec">Start earning</h2>' + (tiles ? '<div class="egrid">' + tiles + '</div>' : '<p class="muted">No offer walls are switched on yet.</p>'));
       var gc = $('#gclaim'); if (gc) gc.onclick = function () { U.busy(gc, true); api('claimGoal').then(function (r) { U.me = me = r.user; U.paint(); R.dashboard(); }).catch(function (x) { U.busy(gc, false); U.say('#gmsg', x.message); }); };
     }).catch(fail);
   };

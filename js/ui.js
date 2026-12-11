@@ -81,8 +81,6 @@
   // ---------- 2009 frame ----------
   var NAV = [['home', 'Home'], ['earn', 'Earn Points'], ['offerwalls', 'Offerwalls'], ['cashout', 'Rewards Shop'], ['contests', 'Leaderboard'], ['help', 'Help & Support'], ['forum', 'Live Chat']];
   var MNAV = [['home', 'Home', I.home], ['earn', 'Earn', I.coins], ['cashout', 'Cashout', I.wallet], ['forum', 'Forum', I.chat], ['account', 'Account', I.user]];
-  var SIDE = [['dashboard', 'Dashboard', I.home], ['earn', 'Earn Money', I.coins, [['surveys', 'Daily Surveys', I.survey], ['offerwalls', 'Offer Walls', I.list], ['quests', 'Paid-To-Click (PTC)', I.link], ['videos', 'Watch Videos', I.games], ['checkin', 'Daily Bonus & Faucet', I.check], ['promo', 'Promo Codes', I.tag]]],
-    ['refer', 'Referrals', I.users, [['refer', 'Referral Link & Banners', I.link], ['referrals', 'My Referrals', I.users]]], ['cashout', 'Cashout / Withdraw', I.wallet], ['contests', 'Contests', I.trophy], ['account', 'My Account', I.user], ['forum', 'Forum & Chat', I.chat]];
   U.home = /admin\.html$/.test(location.pathname) ? 'index.html' : '';
   function L(h) { return U.home + '#' + h; }
   U.L = L;
@@ -110,13 +108,11 @@
     if (U.me) CB.api('notifications').then(function (l) { U.notes = l; var seen = Number(localStorage.getItem('cb_seen') || 0), n = l.filter(function (x) { return x.date > seen; }).length; if (n) { U.$('#bellc').textContent = n; U.$('#bellc').classList.remove('hidden'); } }).catch(function () {});
   };
   /* Member sidebar (user card + menu), used by member pages */
+  /* Slim member menu (replaces the old long sidebar). */
+  var SUB = [['dashboard', 'Dashboard', I.home], ['checkin', 'Daily Bonus', I.check], ['promo', 'Promo Codes', I.tag], ['refer', 'Referrals', I.users], ['account', 'My Account', I.user]];
   U.memSide = function (active) {
-    var u = U.me;
-    return '<aside class="box side"><div class="ucard"><img src="' + U.avImg(u.username) + '" alt=""><div><b>' + U.esc(u.username) + '</b><span>' + (u.role === 'admin' ? 'Administrator' : 'Level ' + u.level + ' Member') + '</span></div></div><nav class="smenu">' +
-      SIDE.map(function (n) {
-        return '<a href="' + L(n[0]) + '" data-snav="' + n[0] + '"' + (n[0] === active ? ' class="on"' : '') + '>' + n[2] + n[1] + '</a>' +
-          (n[3] ? n[3].map(function (s) { return '<a class="sub' + (s[0] === active ? ' on' : '') + '" href="' + L(s[0]) + '">' + s[2] + s[1] + '</a>'; }).join('') : '');
-      }).join('') + '</nav></aside>';
+    var sub = { referrals: 'refer' }[active] || active;
+    return '<nav class="subnav">' + SUB.map(function (n) { return '<a href="' + L(n[0]) + '"' + (n[0] === sub ? ' class="on"' : '') + '>' + n[2] + '<span>' + n[1] + '</span></a>'; }).join('') + '</nav>';
   };
   U.nav = function (active) { U.$$('[data-nav]').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-nav') === active); }); };
   U.paint = function () {
