@@ -6,7 +6,7 @@
 var CB_SCHEMA = {
   Users: ['id', 'username', 'email', 'passHash', 'salt', 'role', 'balance', 'lifetime', 'referrer', 'status', 'joined', 'lastLogin', 'lastFaucet', 'note', 'refCode', 'hideLevel', 'levelOverride'],
   Sessions: ['id', 'userId', 'expires', 'scope'],
-  Transactions: ['id', 'userId', 'username', 'type', 'description', 'amount', 'status', 'date', 'ref'],
+  Transactions: ['id', 'userId', 'username', 'type', 'description', 'amount', 'status', 'date', 'ref', 'releaseAt'],
   Withdrawals: ['id', 'userId', 'username', 'reward', 'rewardName', 'coins', 'usd', 'fee', 'address', 'status', 'requested', 'processed', 'note', 'payoutId', 'txHash', 'currency', 'cryptoAmount', 'giftLink', 'gbBrand'],
   Rewards: ['id', 'name', 'category', 'minCoins', 'feeCoins', 'denoms', 'field', 'color', 'active', 'sort', 'logo', 'payCurrency'],
   GiftCards: ['id', 'reward', 'coins', 'code', 'status', 'assignedTo', 'date'],
@@ -38,6 +38,8 @@ var CB_DEFAULT_SETTINGS = [
   ['lbMonthly', '', 'Monthly leaderboard prizes in coins (blank = off)'],
   ['dailyGoalTasks', '5', 'Daily Goal: tasks a member must finish today (offers, faucet claims, poll vote)'],
   ['dailyGoalCoins', '500', 'Daily Goal bonus in coins (0 = off)'],
+  ['holdOverPts', '4000', 'Offers worth MORE than this many points go on hold (0 = never hold)'],
+  ['holdDays', '30', 'Days before held offers are released automatically'],
   ['eventOn', 'false', 'true = the spin event is live (gold Event button in the menu)'],
   ['eventName', 'CashBlitz Launch Event', 'Name of the spin event'],
   ['eventPtsPerSpin', '1000', 'Offer points a member must earn for 1 spin'],
@@ -158,6 +160,10 @@ function CB_Core(store, env) {
   function credit(u, type, desc, amount, ref) {
     amount = r2(amount);
     store.insert('Transactions', { id: newId('T'), userId: u.id, username: u.username, type: type, description: desc, amount: amount, status: 'Credited', date: now(), ref: ref || '' });
+    applyCredit(u, type, amount, ref);
+  }
+  /* Balance, lifetime and referral effects of a credited amount. */
+  function applyCredit(u, type, amount, ref) {
     var patch = { balance: r2(num(u.balance) + amount) };
     if (EARN[type] && (amount > 0 || type === 'chargeback')) patch.lifetime = r2(num(u.lifetime) + amount);
     store.update('Users', u.id, patch);
@@ -311,6 +317,7 @@ function CB_Core(store, env) {
   }
   /* Checks every Processing payout and records its blockchain hash when sent. */
   function syncPayouts(filterUserId) {
+    if (!filterUserId) { try { releaseDue(); } catch (e) {} }
     var list = store.all('Withdrawals').filter(function (w) { return str(w.status) === 'Processing' && str(w.payoutId) && (!filterUserId || str(w.userId) === str(filterUserId)); });
     if (!list.length) return 0;
     var jwt = null, changed = 0;
@@ -491,6 +498,7 @@ function CB_Core(store, env) {
   A.syncMyPayouts = function (p) { var u = auth(p); syncPayouts(u.id); return A.myWithdrawals(p); };
   A.myWithdrawals = function (p) { var u = auth(p); return newest(store.all('Withdrawals').filter(function (x) { return str(x.userId) === str(u.id); }), 'requested').map(function (w) { return wdView(w, true); }); };
   A.withdraw = function (p) {
+    try { releaseDue(); } catch (e) {}
     if (str(p.reward) === 'giftbit') return withdrawGiftbit(auth(p), p);
     var u = auth(p), rw = byId('Rewards', p.reward);
     if (!rw || str(rw.active) !== 'true') fail('Please choose a reward.');
@@ -531,8 +539,9 @@ function CB_Core(store, env) {
     var u = auth(p), mine = function (t) { return str(t.userId) === str(u.id); };
     var tx = newest(store.all('Transactions').filter(mine));
     function v(t) { return { description: str(t.description), amount: r2(t.amount), status: str(t.status), date: num(t.date) }; }
-    var held = newest(store.all('Postbacks').filter(function (b) { return lc(b.username) === lc(u.username) && str(b.status) === 'pending' && str(b.result).indexOf('OK') === 0; }))
-      .map(function (b) { var w = byId('Offerwalls', b.wall); return { description: (w ? str(w.name) : str(b.wall)) + ' — offer on hold', amount: r2(b.amount), status: 'Pending', date: num(b.date) }; });
+    var held = newest(store.all('Transactions').filter(function (t) { return mine(t) && str(t.status) === 'Held'; })).map(function (t) { return { description: str(t.description), amount: r2(t.amount), status: 'Held', date: num(t.date), releaseAt: num(t.releaseAt) }; })
+      .concat(newest(store.all('Postbacks').filter(function (b) { return lc(b.username) === lc(u.username) && str(b.status) === 'pending' && str(b.result).indexOf('OK') === 0; }))
+      .map(function (b) { var w = byId('Offerwalls', b.wall); return { description: (w ? str(w.name) : str(b.wall)) + ' — waiting for the network', amount: r2(b.amount), status: 'Pending', date: num(b.date) }; }));
     return {
       completed: tx.filter(function (t) { return ['offer', 'faucet', 'promo', 'referral', 'prize', 'bonus'].indexOf(str(t.type)) >= 0; }).slice(0, 100).map(v),
       held: held.slice(0, 100),
@@ -606,7 +615,7 @@ function CB_Core(store, env) {
     var chart = [];
     for (var i = 13; i >= 0; i--) {
       var d0 = today - i * DAY, d1 = d0 + DAY, c = 0;
-      tx.forEach(function (x) { if (str(x.type) === 'offer' && num(x.date) >= d0 && num(x.date) < d1) c += num(x.amount); });
+      tx.forEach(function (x) { if (str(x.type) === 'offer' && str(x.status) === 'Credited' && num(x.date) >= d0 && num(x.date) < d1) c += num(x.amount); });
       chart.push({ day: d0, coins: r2(c), signups: users.filter(function (u) { return num(u.joined) >= d0 && num(u.joined) < d1; }).length });
     }
     var walls = {}, rev = 0;
@@ -625,6 +634,8 @@ function CB_Core(store, env) {
       paidUsd: r2(wds.filter(function (x) { return str(x.status) === 'Paid'; }).reduce(function (a, x) { return a + num(x.usd); }, 0)),
       owedCoins: r2(users.reduce(function (a, u) { return a + num(u.balance); }, 0)),
       flagged: users.filter(function (u) { return str(u.status) !== 'active'; }).length,
+      heldCount: store.all('Transactions').filter(function (t) { return str(t.status) === 'Held'; }).length,
+      heldCoins: r2(store.all('Transactions').filter(function (t) { return str(t.status) === 'Held'; }).reduce(function (a, t) { return a + num(t.amount); }, 0)),
       openTickets: store.all('Tickets').filter(function (k) { return str(k.status) === 'Open'; }).length,
       chart: chart, walls: walls,
       recent: newest(tx.filter(function (x) { return str(x.type) === 'offer'; })).slice(0, 8).map(function (x) { return { username: str(x.username), description: str(x.description), amount: r2(x.amount), date: num(x.date) }; })
@@ -935,6 +946,34 @@ function CB_Core(store, env) {
     env.secret('GIFTBIT_API_KEY', k); log(a.username, 'Giftbit key saved', ''); return { saved: true };
   };
 
+  // ---- Held offers: big offers wait N days (or until an admin releases them) ----
+  function releaseHeld(t, who, why) {
+    var u = byId('Users', t.userId); if (!u || str(t.status) !== 'Held') return false;
+    store.update('Transactions', t.id, { status: 'Credited', date: now(), description: str(t.description) });
+    applyCredit(u, 'offer', r2(t.amount), str(t.ref));
+    if (who !== 'system') log(who, 'Held offer released', u.username + ' +' + r2(t.amount) + ' — ' + str(t.description) + (why ? ' (' + why + ')' : ''));
+    return true;
+  }
+  function releaseDue(userId) {
+    var t0 = now(), n = 0;
+    store.all('Transactions').filter(function (t) { return str(t.status) === 'Held' && num(t.releaseAt) && num(t.releaseAt) <= t0 && (!userId || str(t.userId) === str(userId)); }).forEach(function (t) { if (releaseHeld(t, 'system')) n++; });
+    return n;
+  }
+  A.adminHeld = function (p) {
+    auth(p, true); releaseDue();
+    return newest(store.all('Transactions').filter(function (t) { return str(t.status) === 'Held'; })).map(function (t) {
+      var u = byId('Users', t.userId);
+      return { id: str(t.id), username: str(t.username), description: str(t.description), amount: r2(t.amount), date: num(t.date), releaseAt: num(t.releaseAt), lifetime: u ? r2(u.lifetime) : 0, status: u ? str(u.status) : '' };
+    });
+  };
+  A.adminHeldAction = function (p) {
+    var a = auth(p, true), t = byId('Transactions', p.id);
+    if (!t || str(t.status) !== 'Held') fail('That offer is no longer on hold.');
+    if (p.op === 'release') { releaseHeld(t, a.username, str(p.note).slice(0, 100)); return { ok: true }; }
+    if (p.op === 'reject') { store.update('Transactions', t.id, { status: 'Rejected' }); log(a.username, 'Held offer rejected', str(t.username) + ' ' + r2(t.amount) + ' — ' + str(t.description) + (p.note ? ' (' + str(p.note).slice(0, 100) + ')' : '')); return { ok: true }; }
+    fail('Unknown action.');
+  };
+
   // ---- Spin event: every N offer points earned during the event = 1 spin ----
   function setS(k, v) { v = str(v); if (byId('Settings', k)) store.update('Settings', k, { value: v }); else { var d = CB_DEFAULT_SETTINGS.filter(function (x) { return x[0] === k; })[0]; store.insert('Settings', { id: k, value: v, description: d ? d[2] : '' }); } _settings = null; }
   function evPrizes() {
@@ -1086,9 +1125,17 @@ function CB_Core(store, env) {
     if (kind === 'credit') {
       if (amt <= 0) fail('amount must be above 0');
       if (str(u.status) === 'banned') fail('user is banned');
+      var hold = num(S('holdOverPts'));
+      if (hold > 0 && amt > hold) {
+        var rel = now() + Math.max(0, num(S('holdDays'))) * DAY;
+        store.insert('Transactions', { id: newId('T'), userId: u.id, username: u.username, type: 'offer', description: desc, amount: amt, status: 'Held', date: now(), ref: ref, releaseAt: rel });
+        return 'OK held ' + amt + ' (over ' + hold + ' pts, releases in ' + num(S('holdDays')) + ' days)';
+      }
       credit(u, 'offer', desc, amt, ref);
       return 'OK credited ' + amt;
     }
+    var heldT = store.all('Transactions').filter(function (t) { return str(t.ref) === ref && str(t.type) === 'offer' && str(t.status) === 'Held'; })[0];
+    if (heldT) { store.update('Transactions', heldT.id, { status: 'Reversed' }); info.amount = -num(heldT.amount); return 'OK reversed held offer ' + num(heldT.amount); }
     var orig = store.all('Transactions').filter(function (t) { return str(t.ref) === ref && str(t.type) === 'offer' && str(t.status) === 'Credited'; })[0];
     var back = orig ? Math.abs(num(orig.amount)) : Math.abs(amt);
     if (!back) fail('nothing to reverse');
@@ -1105,6 +1152,7 @@ function CB_Core(store, env) {
 
   /* Offer-network postback (GET). Returns the text body to send back to the network. */
   A.postback = function (p) {
+    try { releaseDue(); } catch (e) {}
     var w = p.wall ? byId('Offerwalls', p.wall) : null, result;
     var info = { txid: w ? str(p[str(w.paramTx) || 'tx']) : '', username: '', amount: '', revenue: '', kind: '' };
     try {

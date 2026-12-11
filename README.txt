@@ -120,6 +120,14 @@ FILES
    are just text labels — no logos are included. Only offer what you can
    actually buy and deliver.
 
+HELD OFFERS (big offers wait)
+----------------------------
+ Any single offer worth MORE than 4,000 points (setting holdOverPts) is held for 30 days
+ (holdDays) instead of going straight to the balance. Admin > Held offers: "Release now" when the
+ member shows proof (e.g. in a support ticket), or "Reject". Otherwise it is released automatically
+ after 30 days (checked on every postback/withdrawal and by the 5-minute sync).
+ If the offer wall sends a chargeback for a held offer, it is simply cancelled.
+
 SPIN EVENT (gold "Event" button)
 -------------------------------
  Admin > Spin Event > Turn event ON. A gold Event button appears in the menu for everyone.

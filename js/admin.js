@@ -6,7 +6,7 @@
   var GROUPS = [[null, [['overview', 'Overview', '', IC.chart]]],
     ['Members', [['users', 'Members', '', IC.users], ['tickets', 'Support tickets', 'openTickets', IC.ticket], ['chat', 'Chat', '', IC.chat]]],
     ['Payouts', [['withdrawals', 'Withdrawals', 'pendingCount', IC.wallet], ['rewards', 'Rewards & stock', '', IC.cart], ['payouts', 'Crypto payouts', '', IC.coins], ['giftbit', 'Gift cards', '', IC.gift]]],
-    ['Earning', [['walls', 'Offerwalls', '', IC.list], ['postbacks', 'Postback log', '', IC.link], ['promos', 'Promo codes', '', IC.tag], ['leaderboard', 'Contests', '', IC.trophy], ['event', 'Spin event', '', IC.spark]]],
+    ['Earning', [['held', 'Held offers', 'heldCount', IC.shield], ['walls', 'Offerwalls', '', IC.list], ['postbacks', 'Postback log', '', IC.link], ['promos', 'Promo codes', '', IC.tag], ['leaderboard', 'Contests', '', IC.trophy], ['event', 'Spin event', '', IC.spark]]],
     ['System', [['settings', 'Settings', '', IC.gear], ['logs', 'Admin logs', '', IC.log]]]];
   var MENU = [].concat.apply([], GROUPS.map(function (g) { return g[1]; }));
   var WCATS = ['tasks', 'offers', 'surveys', 'games', 'videos'];
@@ -63,6 +63,7 @@
       function kpi(label, val, sub, tone) { return '<div class="akpi ' + (tone || '') + '"><span>' + label + '</span><b>' + val + '</b><small>' + sub + '</small></div>'; }
       var todo = [];
       if (s.pendingCount) todo.push(['wallet', s.pendingCount + ' withdrawal' + (s.pendingCount > 1 ? 's' : '') + ' waiting', U.usd(s.pendingCoins) + ' to pay', '#withdrawals', 'Review']);
+      if (s.heldCount) todo.push(['shield', s.heldCount + ' big offer' + (s.heldCount > 1 ? 's' : '') + ' on hold', U.c(s.heldCoins) + ' pts — release if the member shows proof', '#held', 'Review']);
       if (s.openTickets) todo.push(['ticket', s.openTickets + ' open support ticket' + (s.openTickets > 1 ? 's' : ''), 'Members are waiting for a reply', '#tickets', 'Open']);
       if (s.flagged) todo.push(['shield', s.flagged + ' flagged / muted / banned member' + (s.flagged > 1 ? 's' : ''), 'Check for fraud', '#users', 'View']);
       pane.innerHTML = '<div class="akpis">' + kpi('Members', U.c(s.members), (s.newToday ? '+' + s.newToday + ' today' : 'no new today') + ' · ' + s.online + ' online') + kpi('Paid out', '$' + s.paidUsd.toFixed(2), 'all time', 'g') +
@@ -76,6 +77,25 @@
     }).catch(fail);
   };
 
+  // ---------- held offers ----------
+  P.held = function () {
+    Promise.all([api('adminHeld'), api('adminSettings')]).then(function (res) {
+      var l = res[0], st = {}; (res[1] || []).forEach(function (x) { st[x.key] = x.value; });
+      menu();
+      pane.innerHTML = '<div class="acard" style="margin-bottom:14px"><h3>How holds work</h3><p class="muted" style="margin:0">Any single offer worth more than <b>' + U.c(Number(st.holdOverPts) || 0) + ' points</b> waits <b>' + (st.holdDays || 30) + ' days</b> before it reaches the member\'s balance. If the member sends proof (e.g. in a support ticket), press <b>Release now</b>. <b>Reject</b> if it looks like fraud. Change the limits in <a href="#settings">Settings → Points &amp; rewards</a>.</p></div>' +
+        box('<span>On hold (' + l.length + ')</span>', l.length ? T(['Member', 'Offer', 'Points', 'Held since', 'Auto-release', ''], l.map(function (x) {
+          var days = Math.max(0, Math.ceil((x.releaseAt - Date.now()) / 86400000));
+          return '<tr><td><b>' + esc(x.username) + '</b>' + (x.status && x.status !== 'active' ? ' ' + U.bd(x.status) : '') + '<div class="muted">earned ' + U.c(x.lifetime) + ' pts total</div></td><td>' + esc(x.description) + '</td><td class="pos">' + U.c(x.amount) + '</td><td>' + U.date(x.date) + '</td><td>' + U.date(x.releaseAt) + '<div class="muted">in ' + days + ' day' + (days === 1 ? '' : 's') + '</div></td>' +
+            '<td style="white-space:nowrap"><button class="btn btn-g btn-xs" data-hr="' + esc(x.id) + '">Release now</button> <button class="btn btn-r btn-xs" data-hx="' + esc(x.id) + '">Reject</button></td></tr>';
+        }), '') : '<p class="pad muted" style="margin:0">Nothing on hold.</p>');
+      function act(id, op) {
+        var note = prompt(op === 'release' ? 'Release now — note (e.g. "proof in ticket"):' : 'Reject — reason (the member will not get these points):', ''); if (note === null) return;
+        api('adminHeldAction', { id: id, op: op, note: note }).then(function () { P.held(); }).catch(U.err);
+      }
+      $$('[data-hr]').forEach(function (b) { b.onclick = function () { act(b.getAttribute('data-hr'), 'release'); }; });
+      $$('[data-hx]').forEach(function (b) { b.onclick = function () { act(b.getAttribute('data-hx'), 'reject'); }; });
+    }).catch(fail);
+  };
   // ---------- users ----------
   P.users = function () {
     pane.innerHTML = box('<span>Users</span><form class="inl" id="uq"><input type="text" name="q" placeholder="username, email or ID"><select name="status">' + opts([['', 'All'], 'active', 'flagged', 'muted', 'banned', 'admin']) + '</select><button class="btn btn-y btn-xs">Search</button></form>', '<div id="ul"></div>');
@@ -448,7 +468,7 @@
   // ---------- settings & logs ----------
   var SGROUPS = [
     ['General', 'Site name, links and the banner members see', [['siteName', 'Site name'], ['siteUrl', 'Site address (URL)'], ['announcement', 'Announcement banner (empty = none)'], ['adminPin', 'Admin login PIN (empty = no PIN)']]],
-    ['Points & rewards', 'How much points are worth and free bonuses', [['coinsPerDollar', 'Points per $1'], ['signupBonus', 'Sign-up bonus (points)'], ['referralPercent', 'Referral commission (%)'], ['levelCoins', 'Points per level'], ['faucetCoins', 'Faucet points per claim'], ['faucetMinutes', 'Minutes between faucet claims'], ['faucetLevelBonus', 'Extra faucet points per level']]],
+    ['Points & rewards', 'How much points are worth and free bonuses', [['coinsPerDollar', 'Points per $1'], ['signupBonus', 'Sign-up bonus (points)'], ['referralPercent', 'Referral commission (%)'], ['levelCoins', 'Points per level'], ['faucetCoins', 'Faucet points per claim'], ['faucetMinutes', 'Minutes between faucet claims'], ['faucetLevelBonus', 'Extra faucet points per level'], ['holdOverPts', 'Hold offers worth more than (points, 0 = never)'], ['holdDays', 'Days before held offers release']]],
     ['Daily goal & poll', 'Daily bonus for active members', [['dailyGoalTasks', 'Tasks needed for the daily goal'], ['dailyGoalCoins', 'Daily goal bonus (points, 0 = off)'], ['pollQuestion', 'Daily poll question'], ['pollOptions', 'Poll answers (separate with |)'], ['pollCoins', 'Points for voting']]],
     ['Contests & chat', 'Leaderboard prizes and chat rules', [['lbDaily', 'Daily contest prizes'], ['lbWeekly', 'Weekly contest prizes'], ['lbMonthly', 'Monthly contest prizes'], ['chatMinEarned', 'Points needed before a member can chat']]],
     ['Instant crypto payouts', 'Automatic payouts for trusted members', [['payoutProvider', 'Provider (off / nowpayments / demo)'], ['instantCryptoLevel', 'Member level needed'], ['instantCryptoMaxUsd', 'Max per payout ($)'], ['instantCryptoDailyUsd', 'Max per member per day ($)'], ['instantCryptoDailyTotalUsd', 'Max for the whole site per day ($)'], ['instantMinAgeDays', 'Account age needed (days)'], ['nowSandbox', 'Use NOWPayments test server']]],

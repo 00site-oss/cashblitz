@@ -384,10 +384,11 @@
       var lists = {
         withdrawals: w.map(function (x) { return '<div class="hrow"><div><b>' + esc(x.rewardName) + '</b><small>' + U.date(x.requested) + ' · ' + U.c(x.coins) + ' pts</small><div class="hdet">' + U.payRef(x) + '</div></div><div class="hr">' + U.bd(x.status) + '<span>$' + x.usd.toFixed(2) + '</span></div></div>'; }).join(''),
         completed: o.completed.map(function (x) { return row(esc(x.description), U.dt(x.date), '+' + U.c(x.amount) + ' pts', U.bd(x.status)); }).join(''),
-        held: o.held.map(function (x) { return row(esc(x.description), U.dt(x.date), U.c(x.amount) + ' pts', U.bd('Pending', 'On hold')); }).join(''),
+        held: o.held.map(function (x) { return row(esc(x.description), x.releaseAt ? 'Releases ' + U.date(x.releaseAt) + ' · or sooner if you send proof to <a href="#help/support">support</a>' : U.dt(x.date), U.c(x.amount) + ' pts', U.bd('Pending', 'On hold')); }).join(''),
         chargebacks: o.chargebacks.map(function (x) { return row(esc(x.description), U.dt(x.date), U.c(x.amount) + ' pts', ''); }).join('')
       };
       var empty = { withdrawals: 'No withdrawals yet.', completed: 'No completed offers yet.', held: 'No offers on hold.', chargebacks: 'No chargebacks. Nice!' };
+      if (o.held.length && tab === 'held') empty.held = '';
       var tabs = [['withdrawals', 'Withdrawals'], ['completed', 'Offers'], ['held', 'On hold'], ['chargebacks', 'Chargebacks']];
       memPage('account',
         '<div class="aprof"><img src="' + U.avImg(u.username) + '" alt=""><div class="ai"><h2>' + esc(u.username) + '</h2><small>Member since ' + U.date(u.joined) + ' · ID <span class="mono" style="user-select:all">' + esc(u.id) + '</span></small>' +
@@ -411,7 +412,7 @@
   var HELP = {
     earning: ['Earning Points', [
       ['How do I earn?', 'Pick an offer wall (Surveys, Paid-To-Click, Videos, Games or Offers) and complete offers — each shows how many points it pays. You can also claim the hourly faucet, vote in the daily poll, finish the Daily Goal, redeem promo codes, win contests and refer friends.'],
-      ['Why are my points on hold?', 'Some networks hold bigger offers for a few days to check for fraud. They show under My Account → Held Offers and are added automatically once approved.'],
+      ['Why are my points on hold?', 'Any single offer worth more than 4,000 points is held for up to 30 days to protect against fraud, then added to your balance automatically. Want it sooner? Open a support ticket with proof of completion (a screenshot of the offer or the confirmation email) and we can release it right away. You can see held offers in My Account → On hold.'],
       ['Why didn\'t my offer credit?', 'Most offers credit within minutes, some take up to 24 hours. Follow every step, use a new account for app offers, and turn off ad-blockers and VPNs. Still missing? See Contacting Offer Walls.'],
       ['Why don\'t I get surveys?', 'Surveys depend on your country, age and profile answers. Answer profile questions honestly — screening out is normal, so try several survey walls.']]],
     withdrawing: ['Cashing Out', [
