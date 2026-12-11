@@ -96,37 +96,42 @@
   };
 
   // =============== EARNING ===============
+  var GROUPS = [['offers', 'Offers & Apps'], ['surveys', 'Surveys'], ['games', 'Games'], ['tasks', 'Tasks & PTC'], ['videos', 'Videos']];
+  var ARROW = '<svg viewBox="0 0 24 24"><path d="M5 12h12m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function wallCard(w) {
-    return '<div class="wall' + (w.disabled ? ' off' : '') + '">' + (w.badge ? '<span class="rib">' + esc(w.badge) + '</span>' : '') +
-      '<div class="lb">' + (w.logo ? '<img src="' + esc(w.logo) + '" alt="' + esc(w.name) + '">' : '<b style="color:' + esc(w.color || '#3f7fc5') + '">' + esc(w.name) + '</b>') + '</div>' +
-      '<div class="nm">' + esc(w.name) + '</div><div class="ds">' + esc(w.disabled ? 'Temporarily disabled' : (w.description || '')) + '</div>' +
-      '<a class="btn btn-g btn-xs" href="#wall/' + encodeURIComponent(w.id) + '">Earn Points</a></div>';
+    var tag = w.disabled ? '<span class="otag off">Paused</span>' : w.badge ? '<span class="otag">' + esc(w.badge) + '</span>' : '';
+    return '<a class="ocard' + (w.disabled ? ' off' : '') + '" href="#wall/' + encodeURIComponent(w.id) + '">' + tag +
+      '<div class="olg">' + (w.logo ? '<img src="' + esc(w.logo) + '" alt="' + esc(w.name) + '">' : '<b style="color:' + esc(w.color || '#3f7fc5') + '">' + esc(w.name) + '</b>') + '</div>' +
+      '<b class="onm">' + esc(w.name) + '</b><p>' + esc(w.disabled ? 'Temporarily unavailable' : (w.description || GROUPS.filter(function (g) { return g[0] === (w.category || 'offers'); }).map(function (g) { return g[1]; })[0] || 'Offers')) + '</p>' +
+      '<span class="obtn">Start earning ' + ARROW + '</span></a>';
+  }
+  function notice() { return U.meData.announcement ? '<div class="anote"><svg viewBox="0 0 24 24"><path d="M3 10v4a1 1 0 0 0 1 1h2l4 4V5L6 9H4a1 1 0 0 0-1 1zm13.5 2A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg><span>' + esc(U.meData.announcement) + '</span></div>' : ''; }
+  function extras() {
+    var x = [['checkin', 'Daily bonus', 'Free points every hour', 't-green', U.ic.check], ['promo', 'Promo codes', 'Redeem free points', 't-orange', U.ic.tag], ['refer', 'Refer friends', (U.meData.referralPercent || 10) + '% of their earnings', 't-blue', U.ic.users], ['contests', 'Contests', 'Daily & weekly prizes', 't-purple', U.ic.trophy]];
+    return '<section><div class="mhead"><h2>More ways to earn</h2></div><div class="xgrid">' + x.map(function (e) { return '<a class="xtile" href="#' + e[0] + '"><span class="xic ' + e[3] + '">' + e[4] + '</span><span><b>' + e[1] + '</b><small>' + e[2] + '</small></span>' + ARROW + '</a>'; }).join('') + '</div></section>';
+  }
+  function wallPage(active, title, walls, withExtras) {
+    var have = GROUPS.filter(function (g) { return walls.some(function (w) { return (w.category || 'offers') === g[0]; }); });
+    var chips = have.length > 1 ? '<div class="ochips"><button type="button" class="on" data-g="all">All <span>' + walls.length + '</span></button>' + have.map(function (g) { return '<button type="button" data-g="' + g[0] + '">' + g[1] + ' <span>' + walls.filter(function (w) { return (w.category || 'offers') === g[0]; }).length + '</span></button>'; }).join('') + '</div>' : '';
+    memPage(active, notice() + '<section><div class="mhead"><h2>' + title + '</h2>' + (walls.length ? '<span class="muted">' + walls.length + ' available</span>' : '') + '</div>' + chips +
+      (walls.length ? '<div class="ogrid" id="ogrid">' + walls.map(wallCard).join('') + '</div>' : '<div class="oempty">Nothing here yet — check back soon!' + (me.role === 'admin' ? ' (Admin → Offerwalls; set the category.)' : '') + '</div>') + '</section>' + (withExtras ? extras() : ''));
+    $$('.ochips button').forEach(function (b) { b.onclick = function () {
+      $$('.ochips button').forEach(function (x) { x.classList.toggle('on', x === b); }); var g = b.getAttribute('data-g');
+      $$('#ogrid .ocard').forEach(function (c, i) { c.style.display = g === 'all' || (walls[i].category || 'offers') === g ? '' : 'none'; });
+    }; });
   }
   function wallList(key) {
     var c = CATS[key];
     if (needLogin(c[0])) return;
     api('offerwalls').then(function (walls) {
-      var list = c[1] ? walls.filter(function (w) { return c[1].indexOf(w.category || 'offers') >= 0; }) : walls;
-      memPage(key, box(c[0], '<div class="bb">' + (U.meData.announcement ? '<div class="banner">' + esc(U.meData.announcement) + '</div>' : '') +
-        (list.length ? '<div class="walls">' + list.map(wallCard).join('') + '</div>' : '<p class="muted">Nothing here yet — check back soon!' + (me.role === 'admin' ? ' (Admin → Offerwalls; set the category.)' : '') + '</p>') + '</div>'));
+      wallPage(key, c[0], c[1] ? walls.filter(function (w) { return c[1].indexOf(w.category || 'offers') >= 0; }) : walls, key === 'offerwalls');
     }).catch(fail);
   }
   R.surveys = function () { wallList('surveys'); }; R.offerwalls = function () { wallList('offerwalls'); }; R.quests = function () { wallList('quests'); };
   R.videos = function () { wallList('videos'); }; R.games = function () { wallList('games'); }; R.apps = function () { wallList('apps'); };
   R.earn = function () {
-    if (needLogin('Earn Cash')) return;
-    api('offerwalls').then(function (walls) {
-      var html = U.meData.announcement ? '<div class="banner">' + esc(U.meData.announcement) + '</div>' : '';
-      [['offers', 'Offers & Apps'], ['surveys', 'Surveys'], ['games', 'Games'], ['tasks', 'Paid-To-Click & Tasks'], ['videos', 'Videos']].forEach(function (g) {
-        var l = walls.filter(function (w) { return (w.category || 'offers') === g[0]; });
-        if (l.length) html += box(g[1], '<div class="bb"><div class="walls">' + l.map(wallCard).join('') + '</div></div>');
-      });
-      if (!walls.length) html += box('Offer Walls', '<p class="pad muted">No offer walls are switched on yet.</p>');
-      html += box(esc(SITE) + ' Exclusive', '<div class="feat"><a class="ftile" href="#checkin"><span class="ic" style="background:#43a047">F</span><span><b>Daily Bonus &amp; Faucet</b><em>Free every hour</em></span></a>' +
-        '<a class="ftile" href="#promo"><span class="ic" style="background:#c4920a">P</span><span><b>Promo Codes</b><em>Free points</em></span></a><a class="ftile" href="#refer"><span class="ic" style="background:#3f7fc5">R</span><span><b>Refer Friends</b><em>' + (U.meData.referralPercent || 10) + '% for life</em></span></a>' +
-        '<a class="ftile" href="#contests"><span class="ic" style="background:#d0453c">C</span><span><b>Contests</b><em>Daily prizes</em></span></a></div>');
-      memPage('earn', html);
-    }).catch(fail);
+    if (needLogin('Earn Points')) return;
+    api('offerwalls').then(function (walls) { wallPage('earn', 'Offerwalls', walls, true); }).catch(fail);
   };
   R.wall = function (id) {
     if (needLogin('Offer Wall')) return;
