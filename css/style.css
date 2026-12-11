@@ -719,3 +719,6 @@ body.page-admin { padding: 0; background: #0c1b2e; }
 .sbar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 12px; padding: 12px 0; background: linear-gradient(rgba(12,27,46,0), #0c1b2e 35%); }
 @media (max-width: 760px) { .sgf { grid-template-columns: minmax(0, 1fr); } }
 .alogo img { height: 20px; max-width: 140px; }
+.logo img { height: 58px; filter: drop-shadow(0 3px 8px rgba(0,0,0,.4)); }
+@media (max-width: 760px) { .logo img { height: 42px; } }
+.alogo img { height: 26px; max-width: 150px; }
