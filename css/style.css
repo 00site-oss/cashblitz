@@ -764,3 +764,19 @@ body.page-admin { padding: 0; background: #0c1b2e; }
 .evctl .btn:hover:not([disabled]) { filter: brightness(1.06); }
 .evctl b { color: #ffd24a; }
 @media (max-width: 760px) { .evt { width: 100px; height: 122px; } .evt .ecoin { width: 36px; height: 36px; } .evt b { font-size: 18px; } .evwin { width: 114px; margin-left: -57px; } }
+/* ===== home: clean single column ===== */
+.mh { grid-template-columns: minmax(0, 1fr); max-width: 980px; margin: 0 auto; }
+.mmain { gap: 26px; }
+.mhero { padding: 28px 30px; } .mart > img { max-width: 240px; }
+.mways { gap: 12px; }
+.mcard { flex-direction: row; align-items: center; gap: 14px; padding: 16px; }
+.mcard .mic { margin: 0; width: 52px; height: 52px; flex: none; } .mcard .mic img { width: 36px; height: 36px; }
+.mcard b { display: block; } .mcard p { margin: 2px 0 0; flex: none; font-size: 12.5px; }
+.mcard > b, .mcard > p { } .mcard em { display: none; }
+.mcard { display: grid; grid-template-columns: 52px minmax(0, 1fr) 18px; grid-template-rows: auto auto; column-gap: 14px; }
+.mcard .mic { grid-row: 1 / 3; } .mcard b { grid-column: 2; align-self: end; } .mcard p { grid-column: 2; align-self: start; }
+.mcard::after { content: ''; grid-column: 3; grid-row: 1 / 3; align-self: center; width: 8px; height: 8px; border-top: 2px solid #7fd3ff; border-right: 2px solid #7fd3ff; transform: rotate(45deg); transition: transform .15s; }
+.mcard:hover::after { transform: translateX(3px) rotate(45deg); }
+.mpays { display: flex; flex-wrap: wrap; gap: 10px; }
+.mpay { flex: 1 1 160px; padding: 10px 12px; border-radius: 12px; } .mpay img { width: 30px; height: 30px; }
+@media (max-width: 760px) { .mhero { padding: 20px 18px; } .mways { grid-template-columns: minmax(0, 1fr); } .mpay { flex: 1 1 140px; } }

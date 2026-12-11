@@ -53,22 +53,19 @@
         '<h1>Get paid for<br><em>surveys, apps &amp; games</em></h1><p>Earn points for simple online tasks and cash out to PayPal, crypto or gift cards — from just $1.</p>' +
         '<div class="mcta">' + (me ? '<a class="btn btn-b btn-lg" href="#earn">Start earning</a><a class="btn btn-k btn-lg" href="#cashout">Cash out</a>' : '<a class="btn btn-g btn-lg" href="#" data-auth="join">Join free</a><a class="btn btn-k btn-lg" href="#" data-auth="login">Log in</a>') + '</div>' +
         '<div class="mnums"><div><b id="rs2">—</b><span>paid out</span></div><div><b id="rs3">—</b><span>members</span></div><div><b id="rs4">—</b><span>online now</span></div></div></div>' +
-        '<div class="mart"><img src="images/hero-laptop.svg" alt=""><div class="mfloat" id="mfloat"></div></div></section>' +
+        '<div class="mart"><img src="images/hero-laptop.svg" alt=""></div></section>' +
       '<section><div class="mhead"><h2>Ways to earn</h2><a href="' + go('earn') + '">See all</a></div><div class="mways">' +
         way('ic-survey.svg', 't-blue', 'Surveys &amp; offers', 'Share your opinion and try new products.', 'Complete offers', go('offerwalls')) +
         way('ic-apps.svg', 't-green', 'Apps &amp; mobile tasks', 'Install apps and reach simple goals.', 'Download apps', go('apps')) +
         way('ic-games.svg', 't-orange', 'Games &amp; videos', 'Play games and watch short videos.', 'Play games', go('games')) + '</div></section>' +
       '<section><div class="mhead"><h2>Cash out your way</h2><a href="' + go('cashout') + '">Rewards shop</a></div><div class="mpays">' +
         pay('pay-paypal.svg', 'PayPal', 'Cash payouts') + pay('pay-btc.svg', 'Bitcoin', 'Crypto') + pay('pay-ltc.svg', 'Litecoin', 'Fast &amp; low fees') + pay('pay-sol.svg', 'Solana', 'Crypto') + pay('gift-box.svg', 'Gift cards', 'Visa, Amazon &amp; more') + '</div></section>' +
-      '</div><aside class="mside"><div class="mchat"><div class="mch"><b>Community chat</b><span><i class="dot"></i><em id="rs4b">—</em> online</span></div><div id="hchat"></div>' +
-        (me ? '' : '<p class="mjoin"><a href="#" data-auth="login">Log in</a> to chat with other members.</p>') + '</div></aside></div>';
+      '</div></div>';
     $$('[data-auth]', view).forEach(function (x) { x.onclick = function (e) { e.preventDefault(); U.authModal(x.getAttribute('data-auth')); }; });
     $$('a[href="#join"]', view).forEach(function (x) { x.onclick = function (e) { e.preventDefault(); U.authModal('join'); }; });
-    U.shoutbox($('#hchat'));
     function fill(st) {
       if (!$('#rs2')) return;
-      $('#rs2').textContent = U.short(st.paidUsd); $('#rs3').textContent = U.c(st.members); $('#rs4').textContent = U.c(st.online); $('#rs4b').textContent = U.c(st.online);
-      $('#mfloat').innerHTML = st.withdrawals.slice(0, 2).map(function (w) { return '<div><img src="' + U.payIcon(w.rewardName) + '" alt=""><span><b>' + esc(w.username) + '</b><small>just cashed out</small></span><em>$' + Number(w.usd).toFixed(2) + '</em></div>'; }).join('');
+      $('#rs2').textContent = U.short(st.paidUsd); $('#rs3').textContent = U.c(st.members); $('#rs4').textContent = U.c(st.online);
     }
     if (U.stats) fill(U.stats); U.onStats = fill;
     if (!me && location.hash === '#login') U.authModal('login');
