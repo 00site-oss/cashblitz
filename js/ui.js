@@ -45,7 +45,8 @@
         (w.cryptoAmount ? '<div class="muted">' + U.esc(w.cryptoAmount) + ' ' + U.esc(String(w.currency).toUpperCase()) + '</div>' : '');
     }
     if (w.status === 'Processing') return '<span class="y">&#9889; Sending…</span>' + (w.note ? '<div class="muted">' + U.esc(w.note) + '</div>' : '');
-    return w.note ? '<span class="mono">' + U.esc(w.note) + '</span>' : '<span class="muted">' + U.esc(w.address || '—') + '</span>';
+    if (w.note) return /\s/.test(w.note) ? '<span class="note">' + U.esc(w.note) + '</span>' : '<span class="mono" style="user-select:all">' + U.esc(w.note) + '</span>';
+    return '<span class="muted">' + U.esc(w.address ? String(w.address).slice(0, 14) + (String(w.address).length > 14 ? '…' : '') : '—') + '</span>';
   };
   U.siteBase = function () { var s = U.meData && U.meData.siteUrl; return (s || location.href.replace(/[^\/]*([?#].*)?$/, '')).replace(/\/?$/, '/'); };
   U.modal = function (html, wide) {
