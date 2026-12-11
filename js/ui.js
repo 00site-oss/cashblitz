@@ -79,7 +79,7 @@
   var SVG = U.svg = { bell: I.bell, out: I.out, help: I.help, chat: I.chat, shield: I.shield, earn: I.coins, shop: I.cart, leaders: I.trophy, profile: I.user, home: I.home, survey: I.survey, drop: I.drop };
 
   // ---------- 2009 frame ----------
-  var NAV = [['home', 'Home'], ['earn', 'Earn Cash'], ['offerwalls', 'Offer Walls'], ['surveys', 'Surveys'], ['proof', 'Payout Proofs'], ['forum', 'Forums'], ['help', 'Support']];
+  var NAV = [['home', 'Home'], ['earn', 'Earn Points'], ['offerwalls', 'Offerwalls'], ['cashout', 'Rewards Shop'], ['contests', 'Leaderboard'], ['help', 'Help & Support'], ['forum', 'Live Chat']];
   var MNAV = [['home', 'Home', I.home], ['earn', 'Earn', I.coins], ['cashout', 'Cashout', I.wallet], ['forum', 'Forum', I.chat], ['account', 'Account', I.user]];
   var SIDE = [['dashboard', 'Dashboard', I.home], ['earn', 'Earn Money', I.coins, [['surveys', 'Daily Surveys', I.survey], ['offerwalls', 'Offer Walls', I.list], ['quests', 'Paid-To-Click (PTC)', I.link], ['videos', 'Watch Videos', I.games], ['checkin', 'Daily Bonus & Faucet', I.check], ['promo', 'Promo Codes', I.tag]]],
     ['refer', 'Referrals', I.users, [['refer', 'Referral Link & Banners', I.link], ['referrals', 'My Referrals', I.users]]], ['cashout', 'Cashout / Withdraw', I.wallet], ['contests', 'Contests', I.trophy], ['account', 'My Account', I.user], ['forum', 'Forum & Chat', I.chat]];
@@ -90,16 +90,17 @@
   U.frame = function (active) {
     var name = CFG.SITE_NAME || 'CashBlitz', admin = document.body.classList.contains('page-admin');
     var u = U.me;
-    U.$('#hdr').innerHTML = '<div class="hdr"><a class="logo" href="' + L('home') + '"><img src="images/logo-icon.svg" alt=""><span><b>' + U.esc(name.toUpperCase()) + '</b><small>Earn Cash &amp; Points &bull; Est. 2009</small></span></a>' +
-      '<div class="hright"><div class="hst"><span><b><i class="dot"></i><em id="hs1">—</em></b>Online</span><span><b id="hs2">—</b>Paid</span></div>' +
-      (u ? '<a class="uchip" href="' + L('account') + '"><img src="' + U.avImg(u.username) + '" alt=""><span><b>' + U.esc(u.username) + ' <i class="lvb">Lvl ' + u.level + '</i></b><small><em data-u="usd">$0.00</em> &bull; <span data-u="balance">0</span> PTS</small></span></a>' : '') + '</div></div>' +
-      '<nav class="nav"><span class="nl">' + NAV.map(function (n) { return '<a href="' + L(n[0]) + '" data-nav="' + n[0] + '">' + n[1] + '</a>'; }).join('') + '</span><span class="sp"></span>' +
-      '<span class="nb only-guest"><a class="btn btn-g btn-xs" href="#" data-auth="join">Register for Free</a><a class="btn btn-k btn-xs" href="#" data-auth="login">Login</a></span>' +
-      '<span class="nb only-user"><a class="btn btn-y btn-xs" href="' + L('dashboard') + '">' + I.home + 'Dashboard</a><a class="btn btn-o btn-xs" href="' + L('cashout') + '">' + I.wallet + 'Cash Out</a>' +
-      '<span class="nicons" id="huser"><span class="ib" id="bell" title="Notifications">' + I.bell + '<b class="hidden" id="bellc"></b></span>' + (u && u.role === 'admin' ? '<a class="ib" href="admin.html" title="Admin panel">' + I.shield + '</a>' : '') +
-      '<span class="ib" id="logout" title="Logout">' + I.out + '</span></span></span></nav>';
+    U.$('#hdr').innerHTML = '<div class="hdr"><a class="logo" href="' + L('home') + '"><img src="images/logo-cb.png" alt="' + U.esc(name) + '"></a>' +
+      (u ? '<div class="ubox"><a class="uw" href="' + L('account') + '"><img src="' + U.avImg(u.username) + '" alt=""><span>Welcome,<b>' + U.esc(u.username) + '</b></span></a>' +
+          '<a class="upts" href="' + L('cashout') + '" title="Your points"><i>&#9733;</i><span data-u="balance">0</span> Points</a>' +
+          '<span class="nicons" id="huser"><span class="ib" id="bell" title="Notifications">' + I.bell + '<b class="hidden" id="bellc"></b></span>' +
+          '<a class="ib" href="' + (u.role === 'admin' ? 'admin.html' : L('dashboard')) + '" title="' + (u.role === 'admin' ? 'Admin panel' : 'Dashboard') + '">' + (u.role === 'admin' ? I.shield : I.home) + '</a>' +
+          '<span class="ib" id="logout" title="Logout">' + I.out + '</span></span></div>'
+        : '<div class="ubox"><a class="btn btn-g" href="#" data-auth="join">Register Free</a><a class="btn btn-b" href="#" data-auth="login">Login</a></div>') + '</div>' +
+      '<nav class="nav"><span class="nl">' + NAV.map(function (n) { return '<a href="' + L(n[0]) + '" data-nav="' + n[0] + '">' + U.esc(n[1]) + '</a>'; }).join('') + '</span></nav>' +
+      '<div class="pstrip"><b>Recent Payouts</b><div class="pchips" id="pchips"></div></div>';
     var m = U.$('#mnav'); if (m) m.innerHTML = MNAV.map(function (n) { return '<a href="' + L(n[0]) + '" data-nav="' + n[0] + '">' + n[2] + n[1] + '</a>'; }).join('');
-    U.$('#ftr').innerHTML = '<div class="foot">&copy; 2009 - ' + new Date().getFullYear() + ' ' + U.esc(name) + ' &bull; <a href="' + L('help/terms') + '">Terms</a> &bull; <a href="' + L('help/privacy') + '">Privacy</a> &bull; <a href="' + L('help/support') + '">Support</a> &bull; <a href="' + L('proof') + '">Payout Proofs</a> &bull; All Rights Reserved' +
+    U.$('#ftr').innerHTML = '<div class="foot">&copy; 2010 - ' + new Date().getFullYear() + ' ' + U.esc(name) + ' &bull; <a href="' + L('help/terms') + '">Terms</a> &bull; <a href="' + L('help/privacy') + '">Privacy</a> &bull; <a href="' + L('help/support') + '">Support</a> &bull; <a href="' + L('proof') + '">Payout Proofs</a> &bull; All Rights Reserved' +
       (CB.isLive ? '' : '<br><b class="y">DEMO MODE</b> — data is saved in this browser only. <a href="#" id="reset-demo">Reset demo data</a>') + '</div>';
     var lo = U.$('#logout'); if (lo) lo.onclick = function () { CB.api('logout').catch(function () {}).then(function () { CB.token(''); location.href = 'index.html'; }); };
     U.$$('[data-auth]').forEach(function (x) { x.onclick = function (e) { e.preventDefault(); U.authModal(x.getAttribute('data-auth')); }; });
@@ -149,6 +150,8 @@
       U.cpd = st.coinsPerDollar; U.stats = st;
       var a = U.$('#hs1'), b = U.$('#hs2'), c = U.$('#hs3');
       if (a) a.textContent = U.c(st.online); if (b) b.textContent = U.short(st.paidUsd); if (c) c.textContent = U.c(st.completedOffers);
+      var pc = U.$('#pchips'), cols = ['#e0663a', '#8bc34a', '#9c5bd1', '#3f8fd6', '#d4a017', '#26a69a'];
+      if (pc) pc.innerHTML = st.withdrawals.slice(0, 6).map(function (w, i) { return '<span class="pchip"><i style="background:' + cols[i % 6] + '">' + U.esc(String(w.username).charAt(0).toUpperCase()) + '</i>' + U.esc(w.username) + ': <em>$' + Number(w.usd).toFixed(2) + '</em></span>'; }).join('') || '<span class="muted">No payouts yet — be the first!</span>';
       if (U.onStats) U.onStats(st);
     }).catch(function (e) {
       var b2 = document.createElement('p'); b2.className = 'msg err'; b2.style.margin = '8px 12px'; b2.innerHTML = '<b>Backend error:</b> ' + U.esc(e.message); U.$('#hdr').appendChild(b2);
@@ -171,7 +174,7 @@
     var box = U.$('#shout'); if (!box) return;
     var ids = l.map(function (m) { return m.id; }).join(); if (ids === chatIds && !force) return; chatIds = ids;
     var atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 50;
-    box.innerHTML = l.map(function (m) { return '<div class="m">' + (m.admin ? '<span class="role">Admin</span> ' : (m.level ? U.lvl(m.level) + ' ' : '')) + '<b class="' + (m.admin ? 'adm' : '') + '">' + U.esc(m.username) + ':</b> ' + U.esc(m.message) + '</div>'; }).join('') || '<span class="muted">No shouts yet. Say hi!</span>';
+    box.innerHTML = l.map(function (m) { return '<div class="m"><img src="' + U.avImg(m.username) + '" alt=""><div><b class="' + (m.admin ? 'adm' : '') + '">' + U.esc(m.username) + '</b>' + (m.admin ? ' <span class="role">Admin</span>' : (m.level ? ' ' + U.lvl(m.level) : '')) + '<p>' + U.esc(m.message) + '</p></div></div>'; }).join('') || '<span class="muted">No messages yet. Say hi!</span>';
     if (atBottom || force) box.scrollTop = box.scrollHeight;
   }
 
