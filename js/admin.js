@@ -3,7 +3,7 @@
   var U = CB.ui, api = CB.api, $ = U.$, $$ = U.$$, esc = U.esc, T = U.table, box = U.box;
   var pane, P = {}, cur = 'overview';
   var IC = U.ic;
-  var MENU = [['overview', 'Dashboard', '', IC.chart], ['users', 'Members', '', IC.users], ['withdrawals', 'Withdrawals', 'pendingCount', IC.wallet], ['payouts', 'Crypto Payouts', '', IC.coins], ['giftbit', 'Gift Cards (Giftbit)', '', IC.cart], ['walls', 'Offerwalls', '', IC.list], ['postbacks', 'Postback Log', '', IC.link],
+  var MENU = [['overview', 'Dashboard', '', IC.chart], ['users', 'Members', '', IC.users], ['withdrawals', 'Withdrawals', 'pendingCount', IC.wallet], ['payouts', 'Crypto Payouts', '', IC.coins], ['giftbit', 'Gift Cards (Giftbit)', '', IC.cart], ['event', 'Spin Event', '', IC.trophy], ['walls', 'Offerwalls', '', IC.list], ['postbacks', 'Postback Log', '', IC.link],
     ['promos', 'Promo Codes', '', IC.tag], ['rewards', 'Rewards & Stock', '', IC.cart], ['leaderboard', 'Contests', '', IC.trophy], ['chat', 'Chat', '', IC.chat], ['tickets', 'Support Tickets', 'openTickets', IC.ticket],
     ['settings', 'Settings', '', IC.gear], ['logs', 'Admin Logs', '', IC.log]];
   var WCATS = ['tasks', 'offers', 'surveys', 'games', 'videos'];
@@ -375,6 +375,26 @@
       $('#gbk').onsubmit = function (e) { e.preventDefault(); var f = this, m = $('.msg', f); api('adminSaveGiftbitKey', { key: f.key.value }).then(function () { P.giftbit(); }).catch(function (x) { U.say(m, x.message); }); };
       var c = $('#gbclr'); if (c) c.onclick = function () { if (confirm('Remove the Giftbit API key? Gift cards stop working until you add one.')) api('adminSaveGiftbitKey', { clear: true }).then(function () { P.giftbit(); }); };
       $('#gbs').onsubmit = function (e) { e.preventDefault(); var f = this; api('adminSaveSettings', { settings: U.fd(f) }).then(function () { P.giftbit(); }).catch(function (x) { U.say($('.msg', f), x.message); }); };
+    }).catch(fail);
+  };
+  P.event = function () {
+    Promise.all([api('adminEvent'), api('adminSettings')]).then(function (res) {
+      var o = res[0], st = {}; (res[1] || []).forEach(function (x) { st[x.key] = x.value; });
+      pane.innerHTML = U.box('<span>Spin event</span><span>' + U.bd(o.on ? 'on' : 'off', o.on ? 'LIVE' : 'OFF') + '</span>',
+          '<div class="pad"><div class="stat" style="margin-bottom:12px"><div><b>' + o.spins + '</b><span>spins this event</span></div><div><b>' + U.c(o.given) + '</b><span>points given</span></div><div><b>' + o.players + '</b><span>players</span></div><div><b>' + (o.start ? U.dt(o.start) : '—') + '</b><span>started</span></div></div>' +
+          '<div class="inl">' + (o.on ? '<button class="btn btn-r" type="button" data-ev="stop">Turn event OFF</button>' : (o.start ? '<button class="btn btn-g" type="button" data-ev="resume">Turn event ON (continue)</button>' : '') + '<button class="btn btn-g" type="button" data-ev="start">' + (o.start ? 'Start a NEW event' : 'Turn event ON') + '</button>') +
+          (o.on ? '<button class="btn btn-k btn-xs" type="button" data-ev="restart">Restart (reset everyone\'s spins)</button>' : '') + '</div>' +
+          '<p class="muted" style="margin-top:8px">When ON, a gold <b>Event</b> button appears in the menu for everyone. Only offer points earned after the event started count. "Start a new event" resets all spins.</p></div>') +
+        U.box('Settings', '<form class="f pad" id="evf"><div class="g2"><label>Event name<input type="text" name="eventName" value="' + esc(st.eventName || '') + '"></label><label>Offer points per spin<input type="number" min="1" name="eventPtsPerSpin" value="' + esc(st.eventPtsPerSpin || '1000') + '"></label></div>' +
+          '<label>Prizes (points:weight, comma separated — higher weight = more likely)<input type="text" name="eventPrizes" value="' + esc(st.eventPrizes || '') + '"></label><p class="muted" id="evev"></p>' +
+          '<div class="inl"><button class="btn btn-b" type="submit">Save</button><p class="msg hidden"></p></div></form>') +
+        U.box('Latest spins', U.table(['When', 'Member', 'Prize'], o.recent.map(function (x) { return '<tr><td>' + U.ago(x.date) + '</td><td>' + esc(x.username) + '</td><td class="pos">+' + U.c(x.prize) + '</td></tr>'; }), 'No spins yet.'));
+      function ev() { var f = $('#evf'), per = Number(f.eventPtsPerSpin.value) || 1, list = f.eventPrizes.value.split(',').map(function (x) { var a = x.split(':'); return [Number(a[0]) || 0, Number(a[1]) || 0]; }).filter(function (x) { return x[0] > 0 && x[1] > 0; });
+        var tw = list.reduce(function (a, x) { return a + x[1]; }, 0), e = tw ? list.reduce(function (a, x) { return a + x[0] * x[1]; }, 0) / tw : 0;
+        $('#evev').textContent = list.length ? 'Average prize: ' + Math.round(e) + ' points per spin = about ' + (e / per * 100).toFixed(1) + '% extra on offer earnings.' : 'Add at least one prize.'; }
+      ev(); $('#evf').oninput = ev;
+      $$('[data-ev]').forEach(function (b) { b.onclick = function () { var a = b.getAttribute('data-ev'); if ((a === 'start' && o.start) || a === 'restart') { if (!confirm('Start a new event? Everyone\'s spins and progress reset.')) return; } U.busy(b, true); api('adminEvent', { op: a }).then(function () { P.event(); }).catch(function (x) { U.busy(b, false); alert(x.message); }); }; });
+      $('#evf').onsubmit = function (e) { e.preventDefault(); var f = this; api('adminSaveSettings', { settings: U.fd(f) }).then(function () { P.event(); }).catch(function (x) { U.say($('.msg', f), x.message); }); };
     }).catch(fail);
   };
   P.payouts = function (check) {

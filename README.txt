@@ -120,6 +120,14 @@ FILES
    are just text labels — no logos are included. Only offer what you can
    actually buy and deliver.
 
+SPIN EVENT (gold "Event" button)
+-------------------------------
+ Admin > Spin Event > Turn event ON. A gold Event button appears in the menu for everyone.
+ Every 1,000 offer points (setting eventPtsPerSpin) a member earns AFTER the event started = 1 spin.
+ Prizes are points, set as points:weight (e.g. 1:30,10:25,...,5000:0.2). The admin page shows the
+ average prize per spin so you can see what it costs. Spins are decided on the server.
+ Turn event OFF hides it; "Start a NEW event" resets everyone's spins.
+
 GIFT CARDS FROM GIFTBIT (Visa, Mastercard, 1,500+ brands, from $1)
 -----------------------------------------------------------------
  1. Sign up free on the Giftbit Testbed: https://testbedapp.giftbit.com/register/registerGiver

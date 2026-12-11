@@ -14,6 +14,7 @@ var CB_SCHEMA = {
   Chat: ['id', 'username', 'message', 'date'],
   Tickets: ['id', 'name', 'email', 'subject', 'message', 'status', 'date'],
   PollVotes: ['id', 'userId', 'poll', 'choice', 'date'],
+  EventSpins: ['id', 'event', 'userId', 'username', 'prize', 'date'],
   Settings: ['id', 'value', 'description'],
   AdminLogs: ['id', 'date', 'admin', 'action', 'details'],
   Postbacks: ['id', 'date', 'wall', 'txid', 'username', 'amount', 'revenue', 'status', 'result', 'params'],
@@ -36,6 +37,11 @@ var CB_DEFAULT_SETTINGS = [
   ['lbMonthly', '', 'Monthly leaderboard prizes in coins (blank = off)'],
   ['dailyGoalTasks', '5', 'Daily Goal: tasks a member must finish today (offers, faucet claims, poll vote)'],
   ['dailyGoalCoins', '500', 'Daily Goal bonus in coins (0 = off)'],
+  ['eventOn', 'false', 'true = the spin event is live (gold Event button in the menu)'],
+  ['eventName', 'CashBlitz Launch Event', 'Name of the spin event'],
+  ['eventPtsPerSpin', '1000', 'Offer points a member must earn for 1 spin'],
+  ['eventPrizes', '1:30,10:25,25:20,50:12,100:7,250:3.5,500:1.5,1000:0.8,5000:0.2', 'Spin prizes as points:weight, comma separated (higher weight = more likely)'],
+  ['eventStart', '', 'When the current event started (set automatically when you switch it on)'],
   ['pollQuestion', 'What do you like to earn with most?', 'Daily Bonus Poll question (members can vote once per day)'],
   ['pollOptions', 'Surveys,Games,Apps,Videos', 'Poll answers, comma separated'],
   ['pollCoins', '2', 'Bonus coins for voting in the daily poll (0 = none)'],
@@ -357,6 +363,7 @@ function CB_Core(store, env) {
       members: users.length, newToday: users.filter(function (u) { return num(u.joined) >= dayStart(t0); }).length, online: Math.max(1, users.filter(function (u) { return t0 - num(u.lastLogin) < 15 * MIN; }).length),
       completedOffers: offers.length, earnedUsd: usd(offers.reduce(function (a, t) { return a + num(t.amount); }, 0)),
       paidUsd: r2(paid.reduce(function (a, p) { return a + num(p.usd); }, 0)),
+      event: { on: S('eventOn') === 'true', name: S('eventName') },
       coinsPerDollar: cpd(), signupBonus: num(S('signupBonus')), referralPercent: num(S('referralPercent')), siteName: S('siteName'),
       feed: feed,
       withdrawals: newest(paid, 'processed').slice(0, 8).map(function (p) { return { username: mask(p.username), rewardName: str(p.rewardName), usd: r2(p.usd), date: num(p.processed) }; }),
@@ -925,6 +932,50 @@ function CB_Core(store, env) {
     if (p.clear) { env.secret('GIFTBIT_API_KEY', ''); log(a.username, 'Giftbit key cleared', ''); return { saved: false }; }
     if (k.length < 20) fail('That doesn\'t look like a Giftbit API key.');
     env.secret('GIFTBIT_API_KEY', k); log(a.username, 'Giftbit key saved', ''); return { saved: true };
+  };
+
+  // ---- Spin event: every N offer points earned during the event = 1 spin ----
+  function setS(k, v) { v = str(v); if (byId('Settings', k)) store.update('Settings', k, { value: v }); else { var d = CB_DEFAULT_SETTINGS.filter(function (x) { return x[0] === k; })[0]; store.insert('Settings', { id: k, value: v, description: d ? d[2] : '' }); } _settings = null; }
+  function evPrizes() {
+    return str(S('eventPrizes')).split(',').map(function (x) { var a = x.split(':'); return { v: Math.round(num(a[0])), w: Math.max(0, num(a[1])) }; }).filter(function (x) { return x.v > 0 && x.w > 0; });
+  }
+  function evState(u) {
+    var start = num(S('eventStart')), per = Math.max(1, num(S('eventPtsPerSpin'))), key = String(start);
+    var earned = store.all('Transactions').filter(function (t) { return str(t.userId) === str(u.id) && str(t.type) === 'offer' && str(t.status) === 'Credited' && num(t.amount) > 0 && num(t.date) >= start; }).reduce(function (a, t) { return a + num(t.amount); }, 0);
+    var mine = store.all('EventSpins').filter(function (x) { return str(x.event) === key && str(x.userId) === str(u.id); });
+    var total = Math.floor(earned / per);
+    return { key: key, per: per, earned: r2(earned), spinsTotal: total, spinsUsed: mine.length, spinsLeft: Math.max(0, total - mine.length), won: mine.reduce(function (a, x) { return a + num(x.prize); }, 0), toNext: r2(per - (earned % per)) };
+  }
+  function evOn() { return S('eventOn') === 'true'; }
+  A.event = function (p) {
+    var o = { on: evOn(), name: S('eventName'), per: Math.max(1, num(S('eventPtsPerSpin'))), prizes: evPrizes().map(function (x) { return x.v; }) };
+    var key = String(num(S('eventStart')));
+    o.recent = newest(store.all('EventSpins').filter(function (x) { return str(x.event) === key; })).slice(0, 8).map(function (x) { return { username: mask(x.username), prize: num(x.prize), date: num(x.date) }; });
+    if (p && p.token) { try { var u = auth(p), st = evState(u); o.me = { spinsLeft: st.spinsLeft, won: st.won, earned: st.earned, toNext: st.toNext }; } catch (e) {} }
+    return o;
+  };
+  A.eventSpin = function (p) {
+    var u = auth(p);
+    if (!evOn()) fail('The event is not running right now.');
+    if (str(u.status) === 'banned') fail('Your account cannot take part.');
+    var st = evState(u); if (st.spinsLeft < 1) fail('No spins left. Earn ' + st.toNext + ' more points from offers for your next spin.');
+    var list = evPrizes(); if (!list.length) fail('No prizes are set up.');
+    var tot = list.reduce(function (a, x) { return a + x.w; }, 0), r = parseInt(env.rand(8), 16) / 0xffffffff * tot, idx = 0;
+    for (var i = 0; i < list.length; i++) { r -= list[i].w; if (r <= 0) { idx = i; break; } idx = i; }
+    var prize = list[idx].v, id = newId('E');
+    store.insert('EventSpins', { id: id, event: st.key, userId: u.id, username: u.username, prize: prize, date: now() });
+    credit(u, 'prize', S('eventName') + ' spin', prize, 'spin:' + id);
+    var after = evState(u);
+    return { prize: prize, index: idx, spinsLeft: after.spinsLeft, won: after.won, toNext: after.toNext, user: pub(u) };
+  };
+  A.adminEvent = function (p) {
+    var a = auth(p, true);
+    if (p.op === 'start' || p.op === 'restart') { setS('eventStart', String(now())); setS('eventOn', 'true'); log(a.username, 'Event ' + (p.op === 'start' ? 'started' : 'restarted'), S('eventName')); }
+    else if (p.op === 'resume') { if (!num(S('eventStart'))) setS('eventStart', String(now())); setS('eventOn', 'true'); log(a.username, 'Event resumed', S('eventName')); }
+    else if (p.op === 'stop') { setS('eventOn', 'false'); log(a.username, 'Event stopped', S('eventName')); }
+    var key = String(num(S('eventStart'))), spins = store.all('EventSpins').filter(function (x) { return str(x.event) === key; });
+    return { on: evOn(), name: S('eventName'), per: S('eventPtsPerSpin'), prizes: S('eventPrizes'), start: num(S('eventStart')), spins: spins.length, given: spins.reduce(function (s2, x) { return s2 + num(x.prize); }, 0),
+      players: Object.keys(spins.reduce(function (m, x) { m[x.userId] = 1; return m; }, {})).length, recent: newest(spins).slice(0, 15).map(function (x) { return { username: str(x.username), prize: num(x.prize), date: num(x.date) }; }) };
   };
 
   /* ---- Payouts sent from the ADMIN'S BROWSER ----

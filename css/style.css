@@ -633,3 +633,28 @@ table.t th { background: #163352; color: #a9c4de; border-color: #2a5480; } table
 .mem2 .mhead { margin-bottom: 12px; } .mem2 .mhead h2 { font-size: 19px; }
 @media (max-width: 900px) { .xgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .ogrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .ocard { padding: 10px; } .olg { height: 64px; } .xgrid { grid-template-columns: minmax(0, 1fr); } }
+/* ===== gold Event button + spin event page ===== */
+.nav a.evbtn { margin-left: 4px; color: #ffd76a; background: rgba(232,185,35,.12); border: 1px solid rgba(232,185,35,.55); box-shadow: inset 0 0 12px rgba(232,185,35,.12); }
+.nav a.evbtn svg { fill: #ffd24a; } .nav a.evbtn:hover { background: rgba(232,185,35,.22); color: #ffe7a3; }
+.nav a.evbtn.on { background: linear-gradient(rgba(255,210,80,.35), rgba(232,185,35,.25)); color: #fff2c4; box-shadow: 0 0 14px rgba(232,185,35,.35); }
+.nav a.evbtn i { font-style: normal; font-size: 9.5px; font-weight: 800; letter-spacing: .4px; padding: 1px 5px; border-radius: 6px; background: #e8b923; color: #3b2a00; }
+.nav a.evbtn.hidden { display: none; }
+.evwrap { max-width: 1000px; margin: 0 auto; }
+.evh { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 8px 0 22px; font: 800 32px 'Inter', sans-serif; color: #fff; text-align: center; }
+.evh svg { width: 30px; height: 30px; fill: #ffd24a; flex: none; filter: drop-shadow(0 0 8px rgba(255,210,80,.5)); }
+.evbox { padding: 26px 0 22px; border-radius: 16px; background: #102640; border: 1px solid rgba(120,180,240,.14); }
+.evreel { position: relative; overflow: hidden; padding: 6px 0; -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); }
+.evstrip { display: flex; gap: 10px; width: max-content; will-change: transform; }
+.evt { --c: #3f7fc5; width: 112px; height: 98px; flex: none; display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 10px; border: 2px solid var(--c);
+  background: color-mix(in srgb, var(--c) 30%, #0f2238); color: color-mix(in srgb, var(--c) 55%, #fff); transition: transform .3s, box-shadow .3s; }
+.evt b { font: 800 19px 'Inter', sans-serif; } .evt svg { width: 18px; height: 18px; fill: currentColor; }
+.evt.win { transform: scale(1.08); box-shadow: 0 0 0 3px #fff, 0 0 26px var(--c); }
+.evmark { position: absolute; top: 0; bottom: 0; left: 50%; width: 4px; margin-left: -2px; border-radius: 2px; background: #5cb8ff; box-shadow: 0 0 12px #5cb8ff; z-index: 2; }
+.evctl { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 22px; }
+.evctl .btn { min-width: 190px; border-radius: 10px; text-transform: none; font-size: 16px; margin-bottom: 8px; }
+.evctl .btn[disabled] { opacity: .5; cursor: not-allowed; }
+.evctl p { margin: 0; color: #e3eefa; font-size: 16px; } .evctl b { color: #5cb8ff; } .evctl .muted { font-size: 13px; margin-top: 4px; } .evctl .msg { margin-top: 8px; }
+.evinfo { margin-top: 24px; } .evinfo h3 { font: 700 21px 'Inter', sans-serif; color: #fff; margin: 0 0 6px; } .evinfo h3 + p + h3 { margin-top: 18px; } .evinfo p { margin: 0; color: #a9c4de; font-size: 15px; line-height: 1.6; }
+.evwins { display: flex; flex-wrap: wrap; gap: 8px; } .evwins span { padding: 5px 12px; border-radius: 16px; background: #173659; border: 1px solid rgba(120,180,240,.16); color: #cfe0f1; font-size: 13px; }
+@media (max-width: 760px) { .evh { font-size: 22px; } .evh svg { width: 22px; height: 22px; } .evt { width: 88px; height: 78px; } .evt b { font-size: 15px; } .evctl p { font-size: 14px; } }
+@media (prefers-reduced-motion: reduce) { .evstrip { transition: none !important; } }

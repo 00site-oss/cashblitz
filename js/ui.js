@@ -72,6 +72,7 @@
     help: ic('M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm1 15h-2v2h2zm-1-12a4 4 0 0 0-4 4h2a2 2 0 1 1 3 1.7c-1.2.8-2 1.6-2 3.3h2c0-1 .4-1.4 1.3-2A4 4 0 0 0 12 5z'),
     user: ic('M12 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 12c5.5 0 10 2.5 10 5.5V22H2v-2.5C2 16.5 6.5 14 12 14z'), globe: ic('M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm-1 2.1A8 8 0 0 0 4.1 11H8c.1-2.6.9-5 2.1-6.9zm2 0c1.2 1.9 2 4.3 2.1 6.9h3.8A8 8 0 0 0 13 4.1zM12 4.6C10.9 6.3 10.2 8.5 10 11h4c-.2-2.5-.9-4.7-2-6.4zM4.1 13A8 8 0 0 0 11 19.9 14 14 0 0 1 8 13zm5.9 0c.2 2.5.9 4.7 2 6.4 1.1-1.7 1.8-3.9 2-6.4zm6 0a14 14 0 0 1-3 6.9 8 8 0 0 0 6.9-6.9z'),
     bell: ic('M12 22a2.5 2.5 0 0 0 2.5-2.5h-5A2.5 2.5 0 0 0 12 22zm7-6v-5a7 7 0 0 0-5.5-6.8V3a1.5 1.5 0 0 0-3 0v1.2A7 7 0 0 0 5 11v5l-2 2v1h18v-1z'),
+    spark: ic('M12 2l2.2 6.3L20.5 10l-6.3 2.2L12 18.5l-2.2-6.3L3.5 10l6.3-1.7zM19 15l1 2.6 2.6 1-2.6 1L19 22l-1-2.4-2.6-1 2.6-1z'), gift: ic('M20 7h-2.2A3 3 0 0 0 12 4.4 3 3 0 0 0 6.2 7H4a1 1 0 0 0-1 1v3a1 1 0 0 0 1 1h1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8h1a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1zM15 5.5a1.5 1.5 0 0 1 0 3h-2v-1A2 2 0 0 1 15 5.5zM9 5.5a2 2 0 0 1 2 2v1H9a1.5 1.5 0 0 1 0-3zM11 19H7v-7h4zm6 0h-4v-7h4zm1-9H6V9h12z'),
     out: ic('M10 17v-3H3v-4h7V7l5 5zM14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5v-2h5V5h-5z'), shield: ic('M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5z'),
     drop: ic('M12 2s7 7.6 7 13a7 7 0 0 1-14 0c0-5.4 7-13 7-13z'), gear: ic('M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.5 7.5 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.5 7.5 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.5 7.5 0 0 0 1.7 1L11 21h4l.4-2.9a7.5 7.5 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z'),
     link: ic('M10.6 13.4a1 1 0 0 0 1.4 0l4-4a3 3 0 0 0-4.2-4.2l-1.5 1.5 1.4 1.4 1.5-1.5a1 1 0 0 1 1.4 1.4l-4 4a1 1 0 0 0 0 1.4zm2.8-2.8a1 1 0 0 0-1.4 0l-4 4a3 3 0 0 0 4.2 4.2l1.5-1.5-1.4-1.4-1.5 1.5a1 1 0 0 1-1.4-1.4l4-4a1 1 0 0 0 0-1.4z'),
@@ -97,7 +98,7 @@
           '<a href="' + L('dashboard') + '">' + I.home + 'Dashboard</a><a href="' + L('account') + '">' + I.user + 'My Account</a><a href="' + L('cashout') + '">' + I.wallet + 'Cash Out</a>' +
           (u.role === 'admin' ? '<a href="admin.html">' + I.shield + 'Admin Panel</a>' : '') + '<span id="logout" class="ulo">' + I.out + 'Log out</span></div></div></div>'
         : '<div class="ubar"><a class="btn btn-b" href="#" data-auth="login">Login</a><a class="btn btn-g" href="#" data-auth="join">Register Free</a></div>') + '</div>' +
-      '<nav class="nav"><span class="nl">' + NAV.map(function (n) { return '<a href="' + L(n[0]) + '" data-nav="' + n[0] + '">' + n[2] + '<span>' + U.esc(n[1]) + '</span></a>'; }).join('') + '</span></nav>' +
+      '<nav class="nav"><span class="nl">' + NAV.map(function (n) { return '<a href="' + L(n[0]) + '" data-nav="' + n[0] + '">' + n[2] + '<span>' + U.esc(n[1]) + '</span></a>'; }).join('') + '<a href="' + L('event') + '" data-nav="event" class="evbtn hidden" id="evbtn">' + U.ic.spark + '<span>Event</span><i>NEW</i></a></span></nav>' +
       '<div class="pstrip"><b><i class="live"></i>' + I.wallet + 'Recent payouts</b><div class="pchips" id="pchips"></div></div>';
     var m = U.$('#mnav'); if (m) m.innerHTML = MNAV.map(function (n) { return '<a href="' + L(n[0]) + '" data-nav="' + n[0] + '">' + n[2] + n[1] + '</a>'; }).join('');
     U.$('#ftr').innerHTML = '<div class="foot">&copy; 2010 - ' + new Date().getFullYear() + ' ' + U.esc(name) + ' &bull; <a href="' + L('help/terms') + '">Terms</a> &bull; <a href="' + L('help/privacy') + '">Privacy</a> &bull; <a href="' + L('help/support') + '">Support</a> &bull; <a href="' + L('proof') + '">Payout Proofs</a> &bull; All Rights Reserved' +
@@ -153,6 +154,7 @@
       if (a) a.textContent = U.c(st.online); if (b) b.textContent = U.short(st.paidUsd); if (c) c.textContent = U.c(st.completedOffers);
       var pc = U.$('#pchips'), cols = ['#e0663a', '#8bc34a', '#9c5bd1', '#3f8fd6', '#d4a017', '#26a69a'];
       if (pc) pc.innerHTML = st.withdrawals.slice(0, 8).map(function (w) { return '<span class="pchip" title="' + U.esc(w.rewardName) + '"><img src="' + U.payIcon(w.rewardName) + '" alt="">' + U.esc(w.username) + '<em>$' + Number(w.usd).toFixed(2) + '</em></span>'; }).join('') || '<span class="muted">No payouts yet — be the first!</span>';
+      var eb = U.$('#evbtn'); if (eb && st.event) { eb.classList.toggle('hidden', !st.event.on); eb.title = st.event.name; }
       if (U.onStats) U.onStats(st);
     }).catch(function (e) {
       var b2 = document.createElement('p'); b2.className = 'msg err'; b2.style.margin = '8px 12px'; b2.innerHTML = '<b>Backend error:</b> ' + U.esc(e.message); U.$('#hdr').appendChild(b2);

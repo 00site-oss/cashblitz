@@ -28,7 +28,7 @@
     $$('[data-auth]', view).forEach(function (x) { x.onclick = function (e) { e.preventDefault(); U.authModal(x.getAttribute('data-auth')); }; });
     return true;
   }
-  var NAVMAP = { dashboard: '', wall: 'offerwalls', surveys: 'earn', quests: 'earn', videos: 'earn', games: 'earn', apps: 'earn', checkin: 'earn', promo: 'earn', refer: '', referrals: '', shop: 'cashout', account: '', proof: '' };
+  var NAVMAP = { dashboard: '', wall: 'offerwalls', surveys: 'earn', quests: 'earn', videos: 'earn', games: 'earn', apps: 'earn', checkin: 'earn', promo: 'earn', refer: '', referrals: '', shop: 'cashout', account: '', proof: '', event: 'event' };
 
   function route() {
     clearTimers(); U.closeModal(); U.onStats = null;
@@ -296,6 +296,51 @@
       };
     }).catch(function (e) { bx.innerHTML = '<p class="msg err">' + esc(e.message) + '</p>'; });
   }
+
+  // =============== SPIN EVENT ===============
+  var EVC = ['#6b7686', '#3f7fc5', '#2e9e6b', '#c9d3de', '#6aa832', '#d0453c', '#8e5bd6', '#e86c2c', '#e8b923', '#19b5c9'];
+  R.event = function () {
+    api('event', {}).then(function (ev) {
+      if (!ev.on) { view.innerHTML = '<div class="oempty" style="margin:30px auto;max-width:520px">There is no event running right now. Check back soon!</div>'; return; }
+      var prizes = ev.prizes, sorted = prizes.slice().sort(function (a, b) { return a - b; });
+      function color(v) { return EVC[Math.min(EVC.length - 1, sorted.indexOf(v))]; }
+      function tile(v) { var c = color(v); return '<div class="evt" style="--c:' + c + '"><b>' + U.c(v) + '</b>' + U.ic.coins + '</div>'; }
+      var REP = 14, strip = ''; for (var r = 0; r < REP; r++) strip += prizes.map(tile).join('');
+      var m = ev.me || { spinsLeft: 0, won: 0, toNext: ev.per };
+      view.innerHTML = '<div class="evwrap"><h1 class="evh">' + U.ic.spark + esc(ev.name) + U.ic.spark + '</h1>' +
+        '<div class="evbox"><div class="evreel" id="evreel"><div class="evstrip" id="evstrip">' + strip + '</div><span class="evmark"></span></div>' +
+        '<div class="evctl"><button class="btn btn-b btn-lg" id="evspin" type="button"' + (me && m.spinsLeft ? '' : ' disabled') + '>' + (me ? 'Spin' : 'Log in to spin') + '</button>' +
+        '<p>Spins left: <b id="evleft">' + m.spinsLeft + '</b></p><p>Won during event: <b id="evwon">' + U.c(m.won) + '</b> pts</p>' + (me ? '<p class="muted" id="evnext">' + U.c(m.toNext) + ' more offer points for your next spin</p>' : '') + '<p class="msg hidden" id="evmsg"></p></div></div>' +
+        '<div class="evinfo"><h3>How does it work?</h3><p>Every <b>' + U.c(ev.per) + ' points</b> you earn from offers during the event gives you 1 spin, with prizes from ' + U.c(sorted[0]) + ' to ' + U.c(sorted[sorted.length - 1]) + ' points!</p>' +
+        '<h3>What prizes can be won?</h3><p>Every spin wins! Prizes: ' + sorted.map(function (v) { return U.c(v); }).join(', ') + ' points. Prizes go straight to your balance.</p></div>' +
+        (ev.recent.length ? '<div class="evinfo"><h3>Latest winners</h3><div class="evwins">' + ev.recent.map(function (x) { return '<span>' + esc(x.username) + ' <b style="color:' + color(x.prize) + '">+' + U.c(x.prize) + '</b></span>'; }).join('') + '</div></div>' : '') + '</div>';
+      var stripEl = $('#evstrip'), reel = $('#evreel'), tw = 0, pos = 0;
+      function measure() { var t = $('.evt', stripEl); tw = t.offsetWidth + 10; }
+      function center(i, animate) {
+        measure(); var x = -(i * tw) + reel.clientWidth / 2 - (tw - 10) / 2;
+        stripEl.style.transition = animate ? 'transform 5.2s cubic-bezier(.12,.72,.08,1)' : 'none'; stripEl.style.transform = 'translateX(' + x + 'px)'; pos = i;
+      }
+      center(prizes.length * 2 + Math.floor(prizes.length / 2), false);
+      window.addEventListener('resize', function () { if ($('#evstrip')) center(pos, false); });
+      var btn = $('#evspin');
+      btn.onclick = function () {
+        if (!me) { U.authModal('login'); return; }
+        btn.disabled = true; $('#evmsg').classList.add('hidden');
+        api('eventSpin').then(function (r) {
+          center(prizes.length * 2 + (pos % prizes.length), false); void stripEl.offsetWidth;
+          var target = prizes.length * (REP - 3) + r.index; center(target, true);
+          setTimeout(function () {
+            $$('.evt', stripEl)[target].classList.add('win');
+            U.me = me = r.user; U.paint();
+            $('#evleft').textContent = r.spinsLeft; $('#evwon').textContent = U.c(r.won); var nx = $('#evnext'); if (nx) nx.textContent = U.c(r.toNext) + ' more offer points for your next spin';
+            U.say('#evmsg', 'You won ' + U.c(r.prize) + ' points!', 'ok'); btn.disabled = r.spinsLeft < 1;
+            setTimeout(function () { center(prizes.length * 2 + r.index, false); var w = $('.evt.win', stripEl); if (w) w.classList.remove('win'); $$('.evt', stripEl)[prizes.length * 2 + r.index].classList.add('win'); }, 1200);
+          }, 5400);
+        }).catch(function (x) { U.say('#evmsg', x.message); btn.disabled = false; });
+      };
+      if (!me) btn.disabled = false;
+    }).catch(fail);
+  };
 
   // =============== PUBLIC: proofs, contests, forum ===============
   R.proof = function () {
