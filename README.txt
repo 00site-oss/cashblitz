@@ -126,6 +126,7 @@ SPIN EVENT (gold "Event" button)
  Every 1,000 offer points (setting eventPtsPerSpin) a member earns AFTER the event started = 1 spin.
  Prizes are points, set as points:weight (e.g. 1:30,10:25,...,5000:0.2). The admin page shows the
  average prize per spin so you can see what it costs. Spins are decided on the server.
+ Admin can give free spins to a member (or take unused ones back) on the Spin Event page.
  Turn event OFF hides it; "Start a NEW event" resets everyone's spins.
 
 GIFT CARDS FROM GIFTBIT (Visa, Mastercard, 1,500+ brands, from $1)

@@ -15,6 +15,7 @@ var CB_SCHEMA = {
   Tickets: ['id', 'name', 'email', 'subject', 'message', 'status', 'date'],
   PollVotes: ['id', 'userId', 'poll', 'choice', 'date'],
   EventSpins: ['id', 'event', 'userId', 'username', 'prize', 'date'],
+  EventGrants: ['id', 'event', 'userId', 'username', 'spins', 'admin', 'note', 'date'],
   Settings: ['id', 'value', 'description'],
   AdminLogs: ['id', 'date', 'admin', 'action', 'details'],
   Postbacks: ['id', 'date', 'wall', 'txid', 'username', 'amount', 'revenue', 'status', 'result', 'params'],
@@ -943,15 +944,16 @@ function CB_Core(store, env) {
     var start = num(S('eventStart')), per = Math.max(1, num(S('eventPtsPerSpin'))), key = String(start);
     var earned = store.all('Transactions').filter(function (t) { return str(t.userId) === str(u.id) && str(t.type) === 'offer' && str(t.status) === 'Credited' && num(t.amount) > 0 && num(t.date) >= start; }).reduce(function (a, t) { return a + num(t.amount); }, 0);
     var mine = store.all('EventSpins').filter(function (x) { return str(x.event) === key && str(x.userId) === str(u.id); });
-    var total = Math.floor(earned / per);
-    return { key: key, per: per, earned: r2(earned), spinsTotal: total, spinsUsed: mine.length, spinsLeft: Math.max(0, total - mine.length), won: mine.reduce(function (a, x) { return a + num(x.prize); }, 0), toNext: r2(per - (earned % per)) };
+    var bonus = store.all('EventGrants').filter(function (x) { return str(x.event) === key && str(x.userId) === str(u.id); }).reduce(function (a, x) { return a + Math.floor(num(x.spins)); }, 0);
+    var total = Math.floor(earned / per) + bonus;
+    return { key: key, per: per, earned: r2(earned), bonus: bonus, spinsTotal: total, spinsUsed: mine.length, spinsLeft: Math.max(0, total - mine.length), won: mine.reduce(function (a, x) { return a + num(x.prize); }, 0), toNext: r2(per - (earned % per)) };
   }
   function evOn() { return S('eventOn') === 'true'; }
   A.event = function (p) {
     var o = { on: evOn(), name: S('eventName'), per: Math.max(1, num(S('eventPtsPerSpin'))), prizes: evPrizes().map(function (x) { return x.v; }) };
     var key = String(num(S('eventStart')));
     o.recent = newest(store.all('EventSpins').filter(function (x) { return str(x.event) === key; })).slice(0, 8).map(function (x) { return { username: mask(x.username), prize: num(x.prize), date: num(x.date) }; });
-    if (p && p.token) { try { var u = auth(p), st = evState(u); o.me = { spinsLeft: st.spinsLeft, won: st.won, earned: st.earned, toNext: st.toNext }; } catch (e) {} }
+    if (p && p.token) { try { var u = auth(p), st = evState(u); o.me = { spinsLeft: st.spinsLeft, won: st.won, earned: st.earned, toNext: st.toNext, bonus: st.bonus }; } catch (e) {} }
     return o;
   };
   A.eventSpin = function (p) {
@@ -968,6 +970,18 @@ function CB_Core(store, env) {
     var after = evState(u);
     return { prize: prize, index: idx, spinsLeft: after.spinsLeft, won: after.won, toNext: after.toNext, user: pub(u) };
   };
+  A.adminEventGrant = function (p) {
+    var a = auth(p, true);
+    if (!evOn()) fail('Turn the event on first.');
+    var u = findUser(str(p.username).trim()); if (!u) fail('No member called "' + str(p.username) + '".');
+    var n = Math.floor(num(p.spins)); if (!n || n > 1000 || n < -1000) fail('Enter a number of spins between 1 and 1000 (use a minus number to take spins back).');
+    var key = String(num(S('eventStart')));
+    if (n < 0) { var st0 = evState(u); if (st0.spinsLeft + n < 0) fail(u.username + ' only has ' + st0.spinsLeft + ' unused spins.'); }
+    store.insert('EventGrants', { id: newId('G'), event: key, userId: u.id, username: u.username, spins: n, admin: a.username, note: str(p.note).slice(0, 120), date: now() });
+    log(a.username, 'Event spins ' + (n > 0 ? 'given' : 'removed'), u.username + ' ' + (n > 0 ? '+' : '') + n + (p.note ? ' (' + str(p.note).slice(0, 60) + ')' : ''));
+    var st = evState(u);
+    return { username: u.username, spinsLeft: st.spinsLeft, bonus: st.bonus };
+  };
   A.adminEvent = function (p) {
     var a = auth(p, true);
     if (p.op === 'start' || p.op === 'restart') { setS('eventStart', String(now())); setS('eventOn', 'true'); log(a.username, 'Event ' + (p.op === 'start' ? 'started' : 'restarted'), S('eventName')); }
@@ -975,7 +989,8 @@ function CB_Core(store, env) {
     else if (p.op === 'stop') { setS('eventOn', 'false'); log(a.username, 'Event stopped', S('eventName')); }
     var key = String(num(S('eventStart'))), spins = store.all('EventSpins').filter(function (x) { return str(x.event) === key; });
     return { on: evOn(), name: S('eventName'), per: S('eventPtsPerSpin'), prizes: S('eventPrizes'), start: num(S('eventStart')), spins: spins.length, given: spins.reduce(function (s2, x) { return s2 + num(x.prize); }, 0),
-      players: Object.keys(spins.reduce(function (m, x) { m[x.userId] = 1; return m; }, {})).length, recent: newest(spins).slice(0, 15).map(function (x) { return { username: str(x.username), prize: num(x.prize), date: num(x.date) }; }) };
+      players: Object.keys(spins.reduce(function (m, x) { m[x.userId] = 1; return m; }, {})).length,
+      grants: newest(store.all('EventGrants').filter(function (x) { return str(x.event) === key; })).slice(0, 15).map(function (x) { return { username: str(x.username), spins: num(x.spins), admin: str(x.admin), note: str(x.note), date: num(x.date) }; }), recent: newest(spins).slice(0, 15).map(function (x) { return { username: str(x.username), prize: num(x.prize), date: num(x.date) }; }) };
   };
 
   /* ---- Payouts sent from the ADMIN'S BROWSER ----
