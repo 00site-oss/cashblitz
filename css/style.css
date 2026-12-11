@@ -532,3 +532,20 @@ table.t th { background: #163352; color: #a9c4de; border-color: #2a5480; } table
 .ubar .btn { padding: 9px 18px; }
 @media (max-width: 760px) { .ubar { width: 100%; justify-content: center; gap: 8px; } .ppill { height: 36px; padding: 0 10px; } .ppill span { display: none; }
   .ubtn { height: 36px; } .ubtn img { width: 28px; height: 28px; } .ubtn span { max-width: 80px; } .nicons .ib.rnd { width: 36px; height: 36px; } .udrop { right: 0; } }
+/* ===== nav v2: icons, softer tabs; payouts strip v2 ===== */
+.nav { border-bottom: 1px solid #2f5c8a; background: linear-gradient(#24507c, #1b416a); }
+.nav .nl { gap: 2px; padding: 6px; }
+.nav a { display: inline-flex; align-items: center; gap: 8px; padding: 9px 15px; border: 0; box-shadow: none; border-radius: 8px; color: #cfe0f1; font-weight: 600; text-shadow: none; }
+.nav a svg { width: 17px; height: 17px; fill: #7fbfee; flex: none; transition: fill .12s; }
+.nav a:hover { background: rgba(255,255,255,.07); color: #fff; } .nav a:hover svg { fill: #b5dcff; }
+.nav a.on { background: linear-gradient(#4f9be0, #2f78c2); color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 2px 8px rgba(20,90,170,.45); } .nav a.on svg { fill: #fff; }
+.pstrip { gap: 14px; padding: 8px 14px; background: #142f4f; }
+.pstrip > b { display: inline-flex; align-items: center; gap: 8px; text-transform: none; letter-spacing: 0; font-size: 13px; color: #cfe0f1; }
+.pstrip > b svg { width: 16px; height: 16px; fill: #7ee08a; }
+.live { width: 8px; height: 8px; border-radius: 50%; background: #4caf50; box-shadow: 0 0 0 0 rgba(76,175,80,.6); animation: pulse 1.8s infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(76,175,80,.55); } 70% { box-shadow: 0 0 0 7px rgba(76,175,80,0); } 100% { box-shadow: 0 0 0 0 rgba(76,175,80,0); } }
+.pchip { gap: 8px; padding: 4px 4px 4px 6px; border-radius: 16px; background: #1b3d62; border-color: #2f5b88; }
+.pchip img { width: 18px; height: 18px; border-radius: 4px; }
+.pchip em { padding: 2px 9px; border-radius: 12px; background: rgba(76,175,80,.18); border: 1px solid rgba(76,175,80,.5); color: #7ee08a; }
+@media (max-width: 760px) { .nav .nl { padding: 4px; } .nav a { padding: 8px 11px; gap: 6px; } .nav a svg { width: 15px; height: 15px; } .pstrip > b { display: none; } }
+@media (prefers-reduced-motion: reduce) { .live { animation: none; } }

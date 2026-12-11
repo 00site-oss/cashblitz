@@ -80,7 +80,7 @@
   var SVG = U.svg = { bell: I.bell, out: I.out, help: I.help, chat: I.chat, shield: I.shield, earn: I.coins, shop: I.cart, leaders: I.trophy, profile: I.user, home: I.home, survey: I.survey, drop: I.drop };
 
   // ---------- 2009 frame ----------
-  var NAV = [['home', 'Home'], ['earn', 'Earn Points'], ['offerwalls', 'Offerwalls'], ['cashout', 'Rewards Shop'], ['contests', 'Leaderboard'], ['help', 'Help & Support'], ['forum', 'Live Chat']];
+  var NAV = [['home', 'Home', I.home], ['earn', 'Earn Points', I.coins], ['offerwalls', 'Offerwalls', I.list], ['cashout', 'Rewards Shop', I.cart], ['contests', 'Leaderboard', I.trophy], ['help', 'Help & Support', I.help], ['forum', 'Live Chat', I.chat]];
   var MNAV = [['home', 'Home', I.home], ['earn', 'Earn', I.coins], ['cashout', 'Cashout', I.wallet], ['forum', 'Forum', I.chat], ['account', 'Account', I.user]];
   U.home = /admin\.html$/.test(location.pathname) ? 'index.html' : '';
   function L(h) { return U.home + '#' + h; }
@@ -97,8 +97,8 @@
           '<a href="' + L('dashboard') + '">' + I.home + 'Dashboard</a><a href="' + L('account') + '">' + I.user + 'My Account</a><a href="' + L('cashout') + '">' + I.wallet + 'Cash Out</a>' +
           (u.role === 'admin' ? '<a href="admin.html">' + I.shield + 'Admin Panel</a>' : '') + '<span id="logout" class="ulo">' + I.out + 'Log out</span></div></div></div>'
         : '<div class="ubar"><a class="btn btn-b" href="#" data-auth="login">Login</a><a class="btn btn-g" href="#" data-auth="join">Register Free</a></div>') + '</div>' +
-      '<nav class="nav"><span class="nl">' + NAV.map(function (n) { return '<a href="' + L(n[0]) + '" data-nav="' + n[0] + '">' + U.esc(n[1]) + '</a>'; }).join('') + '</span></nav>' +
-      '<div class="pstrip"><b>Recent Payouts</b><div class="pchips" id="pchips"></div></div>';
+      '<nav class="nav"><span class="nl">' + NAV.map(function (n) { return '<a href="' + L(n[0]) + '" data-nav="' + n[0] + '">' + n[2] + '<span>' + U.esc(n[1]) + '</span></a>'; }).join('') + '</span></nav>' +
+      '<div class="pstrip"><b><i class="live"></i>' + I.wallet + 'Recent payouts</b><div class="pchips" id="pchips"></div></div>';
     var m = U.$('#mnav'); if (m) m.innerHTML = MNAV.map(function (n) { return '<a href="' + L(n[0]) + '" data-nav="' + n[0] + '">' + n[2] + n[1] + '</a>'; }).join('');
     U.$('#ftr').innerHTML = '<div class="foot">&copy; 2010 - ' + new Date().getFullYear() + ' ' + U.esc(name) + ' &bull; <a href="' + L('help/terms') + '">Terms</a> &bull; <a href="' + L('help/privacy') + '">Privacy</a> &bull; <a href="' + L('help/support') + '">Support</a> &bull; <a href="' + L('proof') + '">Payout Proofs</a> &bull; All Rights Reserved' +
       (CB.isLive ? '' : '<br><b class="y">DEMO MODE</b> — data is saved in this browser only. <a href="#" id="reset-demo">Reset demo data</a>') + '</div>';
@@ -152,7 +152,7 @@
       var a = U.$('#hs1'), b = U.$('#hs2'), c = U.$('#hs3');
       if (a) a.textContent = U.c(st.online); if (b) b.textContent = U.short(st.paidUsd); if (c) c.textContent = U.c(st.completedOffers);
       var pc = U.$('#pchips'), cols = ['#e0663a', '#8bc34a', '#9c5bd1', '#3f8fd6', '#d4a017', '#26a69a'];
-      if (pc) pc.innerHTML = st.withdrawals.slice(0, 6).map(function (w, i) { return '<span class="pchip"><i style="background:' + cols[i % 6] + '">' + U.esc(String(w.username).charAt(0).toUpperCase()) + '</i>' + U.esc(w.username) + ': <em>$' + Number(w.usd).toFixed(2) + '</em></span>'; }).join('') || '<span class="muted">No payouts yet — be the first!</span>';
+      if (pc) pc.innerHTML = st.withdrawals.slice(0, 8).map(function (w) { return '<span class="pchip" title="' + U.esc(w.rewardName) + '"><img src="' + U.payIcon(w.rewardName) + '" alt="">' + U.esc(w.username) + '<em>$' + Number(w.usd).toFixed(2) + '</em></span>'; }).join('') || '<span class="muted">No payouts yet — be the first!</span>';
       if (U.onStats) U.onStats(st);
     }).catch(function (e) {
       var b2 = document.createElement('p'); b2.className = 'msg err'; b2.style.margin = '8px 12px'; b2.innerHTML = '<b>Backend error:</b> ' + U.esc(e.message); U.$('#hdr').appendChild(b2);
