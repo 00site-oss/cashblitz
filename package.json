@@ -12,6 +12,8 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@neon/config": "^1.14.20",
+    "@neon/env": "^2.1.23",
     "next": "^16.5.1",
     "pg": "^8.23.1",
     "react": "^19.3.1",
