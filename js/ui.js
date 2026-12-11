@@ -90,12 +90,13 @@
     var name = CFG.SITE_NAME || 'CashBlitz', admin = document.body.classList.contains('page-admin');
     var u = U.me;
     U.$('#hdr').innerHTML = '<div class="hdr"><a class="logo" href="' + L('home') + '"><img src="images/logo-cb.png" alt="' + U.esc(name) + '"></a>' +
-      (u ? '<div class="ubox"><a class="uw" href="' + L('account') + '"><img src="' + U.avImg(u.username) + '" alt=""><span>Welcome,<b>' + U.esc(u.username) + '</b></span></a>' +
-          '<a class="upts" href="' + L('cashout') + '" title="Your points"><i>&#9733;</i><span data-u="balance">0</span> Points</a>' +
-          '<span class="nicons" id="huser"><span class="ib" id="bell" title="Notifications">' + I.bell + '<b class="hidden" id="bellc"></b></span>' +
-          '<a class="ib" href="' + (u.role === 'admin' ? 'admin.html' : L('dashboard')) + '" title="' + (u.role === 'admin' ? 'Admin panel' : 'Dashboard') + '">' + (u.role === 'admin' ? I.shield : I.home) + '</a>' +
-          '<span class="ib" id="logout" title="Logout">' + I.out + '</span></span></div>'
-        : '<div class="ubox"><a class="btn btn-g" href="#" data-auth="join">Register Free</a><a class="btn btn-b" href="#" data-auth="login">Login</a></div>') + '</div>' +
+      (u ? '<div class="ubar"><a class="ppill" href="' + L('cashout') + '" title="Your balance"><i>&#9733;</i><b data-u="balance">0</b><span>pts</span><em data-u="usd">$0.00</em></a>' +
+          '<span class="nicons" id="huser"><span class="ib rnd" id="bell" title="Notifications">' + I.bell + '<b class="hidden" id="bellc"></b></span></span>' +
+          '<div class="umenu"><button type="button" class="ubtn" id="ubtn" aria-haspopup="true"><img src="' + U.avImg(u.username) + '" alt=""><span>' + U.esc(u.username) + '</span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg></button>' +
+          '<div class="udrop hidden" id="udrop"><div class="uh"><b>' + U.esc(u.username) + '</b><small>Level ' + u.level + (u.role === 'admin' ? ' · Admin' : '') + '</small></div>' +
+          '<a href="' + L('dashboard') + '">' + I.home + 'Dashboard</a><a href="' + L('account') + '">' + I.user + 'My Account</a><a href="' + L('cashout') + '">' + I.wallet + 'Cash Out</a>' +
+          (u.role === 'admin' ? '<a href="admin.html">' + I.shield + 'Admin Panel</a>' : '') + '<span id="logout" class="ulo">' + I.out + 'Log out</span></div></div></div>'
+        : '<div class="ubar"><a class="btn btn-b" href="#" data-auth="login">Login</a><a class="btn btn-g" href="#" data-auth="join">Register Free</a></div>') + '</div>' +
       '<nav class="nav"><span class="nl">' + NAV.map(function (n) { return '<a href="' + L(n[0]) + '" data-nav="' + n[0] + '">' + U.esc(n[1]) + '</a>'; }).join('') + '</span></nav>' +
       '<div class="pstrip"><b>Recent Payouts</b><div class="pchips" id="pchips"></div></div>';
     var m = U.$('#mnav'); if (m) m.innerHTML = MNAV.map(function (n) { return '<a href="' + L(n[0]) + '" data-nav="' + n[0] + '">' + n[2] + n[1] + '</a>'; }).join('');
@@ -105,6 +106,9 @@
     U.$$('[data-auth]').forEach(function (x) { x.onclick = function (e) { e.preventDefault(); U.authModal(x.getAttribute('data-auth')); }; });
     var rd = U.$('#reset-demo'); if (rd) rd.onclick = function (e) { e.preventDefault(); if (confirm('Wipe all demo data and start fresh?')) { CB.resetDemo(); location.href = 'index.html'; } };
     var bl = U.$('#bell'); if (bl) bl.onclick = toggleBell;
+    var ub = U.$('#ubtn'), ud = U.$('#udrop');
+    if (ub) { ub.onclick = function (e) { e.stopPropagation(); ud.classList.toggle('hidden'); }; ud.onclick = function () { ud.classList.add('hidden'); }; }
+    document.addEventListener('click', function (e) { if (ud && !e.target.closest('.umenu')) ud.classList.add('hidden'); });
     U.nav(active); U.paint(); stats();
     if (U.me) CB.api('notifications').then(function (l) { U.notes = l; var seen = Number(localStorage.getItem('cb_seen') || 0), n = l.filter(function (x) { return x.date > seen; }).length; if (n) { U.$('#bellc').textContent = n; U.$('#bellc').classList.remove('hidden'); } }).catch(function () {});
   };

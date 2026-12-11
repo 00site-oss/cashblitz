@@ -511,3 +511,24 @@ table.t th { background: #163352; color: #a9c4de; border-color: #2a5480; } table
 @media (max-width: 760px) { .aprof { padding: 16px; } .aprof > img { width: 56px; height: 56px; } .anums { width: 100%; } .anums div { flex: 1; min-width: 0; padding: 8px 4px; } .alvl span { display: none; } }
 .f label .hint { display: inline; font-style: normal; font-weight: 400; color: #8fa9c6; font-size: 12px; }
 .f input, .f select, .f textarea, .acols input { background: #0f2741; border: 1px solid #2f5b88; color: #e8f1fa; }
+/* ===== header user area v2 (pill + bell + avatar menu) ===== */
+.ubar { display: flex; align-items: center; gap: 10px; }
+.ppill { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px 0 12px; border-radius: 20px; background: linear-gradient(#24496f, #1a3a5c); border: 1px solid #3a6a9b; color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.1); }
+.ppill:hover { border-color: #6aaee8; color: #fff; }
+.ppill i { font-style: normal; color: #ffc928; font-size: 17px; } .ppill b { font-size: 15px; } .ppill span { color: #a9c4de; font-size: 12.5px; }
+.ppill em { font-style: normal; margin-left: 4px; padding-left: 10px; border-left: 1px solid #3a6a9b; color: #7ee08a; font-weight: 700; font-size: 14px; }
+.nicons .ib.rnd { width: 40px; height: 40px; border-radius: 50%; border: 1px solid #3a6a9b; background: linear-gradient(#24496f, #1a3a5c); }
+.nicons .ib.rnd:hover { border-color: #6aaee8; }
+.umenu { position: relative; }
+.ubtn { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px 0 4px; border-radius: 20px; border: 1px solid #3a6a9b; background: linear-gradient(#24496f, #1a3a5c); color: #fff; font: 600 14px 'Inter', sans-serif; cursor: pointer; }
+.ubtn:hover { border-color: #6aaee8; }
+.ubtn img { width: 32px; height: 32px; border-radius: 50%; } .ubtn span { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ubtn svg { width: 18px; height: 18px; fill: #a9c4de; }
+.udrop { position: absolute; right: 0; top: 48px; z-index: 60; width: 210px; padding: 6px; border-radius: 10px; border: 1px solid #3a6a9b; background: #18375a; box-shadow: 0 14px 34px rgba(0,0,0,.5); }
+.udrop .uh { padding: 8px 10px 10px; border-bottom: 1px solid #2a5480; margin-bottom: 4px; } .udrop .uh b { display: block; color: #fff; } .udrop .uh small { color: #a9c4de; }
+.udrop a, .udrop .ulo { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 7px; color: #d5e3f2; font-size: 13.5px; cursor: pointer; }
+.udrop a:hover, .udrop .ulo:hover { background: rgba(255,255,255,.06); color: #fff; }
+.udrop svg { width: 16px; height: 16px; fill: #7fbfee; } .udrop .ulo { color: #ff9a8f; border-top: 1px solid #2a5480; margin-top: 4px; } .udrop .ulo svg { fill: #ff9a8f; }
+.ubar .btn { padding: 9px 18px; }
+@media (max-width: 760px) { .ubar { width: 100%; justify-content: center; gap: 8px; } .ppill { height: 36px; padding: 0 10px; } .ppill span { display: none; }
+  .ubtn { height: 36px; } .ubtn img { width: 28px; height: 28px; } .ubtn span { max-width: 80px; } .nicons .ib.rnd { width: 36px; height: 36px; } .udrop { right: 0; } }
