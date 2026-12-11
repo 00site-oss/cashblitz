@@ -1,0 +1,22 @@
+// Runs the real server code against an in-memory PostgreSQL (PGlite).
+process.env.DATABASE_URL = process.env.DATABASE_URL || 'pglite:memory';
+process.env.ADMIN_PASSWORD = 'admin123';
+const { createRequire } = await import('node:module');
+const require = createRequire(import.meta.url);
+const { run, cron } = require('../lib/server.cjs');
+const ok = (c, m) => console.log((c ? 'PASS ' : 'FAIL ') + m);
+let r = await run({ action: 'publicStats' }); ok(r.ok && r.data.members === 1, 'seeded, admin exists ' + JSON.stringify(r).slice(0, 120));
+r = await run({ action: 'register', username: 'alice', email: 'a@x.com', password: 'secret1' }); ok(r.ok && r.data.token, 'register');
+const tok = r.data.token;
+r = await run({ action: 'me', token: tok }); ok(r.ok && r.data.user.username === 'alice', 'me');
+r = await run({ action: 'faucet', token: tok }); ok(r.ok, 'faucet ' + (r.error || ''));
+r = await run({ action: 'redeemPromo', token: tok, code: 'WELCOME' }); ok(r.ok, 'promo ' + (r.error || ''));
+r = await run({ action: 'me', token: tok }); ok(r.data.user.balance > 0, 'balance ' + r.data.user.balance);
+const a = await run({ action: 'adminLogin', username: 'admin', password: 'admin123' }); ok(a.ok, 'admin login ' + (a.error || ''));
+r = await run({ action: 'adminStats', token: a.data.token }); ok(r.ok && r.data.members === 2, 'admin stats');
+r = await run({ action: 'adminImport', token: a.data.token, table: 'Chat', first: true, rows: [{ id: 'C1', username: 'old', message: 'hello from sheet', date: String(Date.now()) }] }); ok(r.ok && r.data.imported === 1, 'import ' + (r.error || ''));
+r = await run({ action: 'chatList' }); ok(r.ok && r.data.some((m) => m.message === 'hello from sheet'), 'imported chat visible');
+r = await run({ action: 'withdraw', token: tok, reward: 'ltc', coins: 999999, address: 'x' }); ok(!r.ok, 'rollback on error: ' + r.error);
+r = await run({ action: 'login', username: 'alice', password: 'wrong' }); ok(!r.ok, 'bad login rejected');
+r = await cron(); ok(r && typeof r.payouts !== 'undefined', 'cron');
+process.exit(0);
