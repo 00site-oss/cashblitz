@@ -3,9 +3,12 @@
   var U = CB.ui, api = CB.api, $ = U.$, $$ = U.$$, esc = U.esc, T = U.table, box = U.box;
   var pane, P = {}, cur = 'overview';
   var IC = U.ic;
-  var MENU = [['overview', 'Dashboard', '', IC.chart], ['users', 'Members', '', IC.users], ['withdrawals', 'Withdrawals', 'pendingCount', IC.wallet], ['payouts', 'Crypto Payouts', '', IC.coins], ['giftbit', 'Gift Cards (Giftbit)', '', IC.cart], ['event', 'Spin Event', '', IC.trophy], ['walls', 'Offerwalls', '', IC.list], ['postbacks', 'Postback Log', '', IC.link],
-    ['promos', 'Promo Codes', '', IC.tag], ['rewards', 'Rewards & Stock', '', IC.cart], ['leaderboard', 'Contests', '', IC.trophy], ['chat', 'Chat', '', IC.chat], ['tickets', 'Support Tickets', 'openTickets', IC.ticket],
-    ['settings', 'Settings', '', IC.gear], ['logs', 'Admin Logs', '', IC.log]];
+  var GROUPS = [[null, [['overview', 'Overview', '', IC.chart]]],
+    ['Members', [['users', 'Members', '', IC.users], ['tickets', 'Support tickets', 'openTickets', IC.ticket], ['chat', 'Chat', '', IC.chat]]],
+    ['Payouts', [['withdrawals', 'Withdrawals', 'pendingCount', IC.wallet], ['rewards', 'Rewards & stock', '', IC.cart], ['payouts', 'Crypto payouts', '', IC.coins], ['giftbit', 'Gift cards', '', IC.gift]]],
+    ['Earning', [['walls', 'Offerwalls', '', IC.list], ['postbacks', 'Postback log', '', IC.link], ['promos', 'Promo codes', '', IC.tag], ['leaderboard', 'Contests', '', IC.trophy], ['event', 'Spin event', '', IC.spark]]],
+    ['System', [['settings', 'Settings', '', IC.gear], ['logs', 'Admin logs', '', IC.log]]]];
+  var MENU = [].concat.apply([], GROUPS.map(function (g) { return g[1]; }));
   var WCATS = ['tasks', 'offers', 'surveys', 'games', 'videos'];
 
   // ---------- admin login (username + password + optional PIN) ----------
@@ -29,8 +32,9 @@
 
   function menu() {
     return api('adminStats').then(function (s) {
-      $('#amenu').innerHTML = MENU.map(function (m) { var n = m[2] ? s[m[2]] : 0; return '<a href="#' + m[0] + '" data-m="' + m[0] + '"' + (m[0] === cur ? ' class="on"' : '') + '>' + m[3] + m[1] + (n ? '<i>' + n + '</i>' : '') + '</a>'; }).join('') +
-        '<a href="index.html">' + IC.home + 'Member site</a><a href="#" id="alo">' + IC.out + 'Log out</a>';
+      $('#amenu').innerHTML = '<a class="alogo" href="#overview"><img src="images/logo-cb.png" alt="CashBlitz"><span>Admin</span></a>' + GROUPS.map(function (g) {
+          return (g[0] ? '<div class="agrp">' + g[0] + '</div>' : '') + g[1].map(function (m) { var n = m[2] ? s[m[2]] : 0; return '<a href="#' + m[0] + '" data-m="' + m[0] + '"' + (m[0] === cur ? ' class="on"' : '') + '>' + m[3] + '<span>' + m[1] + '</span>' + (n ? '<i>' + n + '</i>' : '') + '</a>'; }).join('');
+        }).join('') + '<div class="afoot"><a href="index.html">' + IC.home + '<span>Member site</span></a><a href="#" id="alo">' + IC.out + '<span>Log out</span></a></div>';
       $('#alo').onclick = function (e) { e.preventDefault(); api('logout').catch(function () {}).then(function () { CB.token(''); location.href = 'admin.html'; }); };
       return s;
     });
@@ -40,6 +44,10 @@
     cur = P[h[0]] ? h[0] : 'overview';
     $$('.modal').forEach(function (m) { m.remove(); });
     $$('[data-m]').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-m') === cur); });
+    var mt = MENU.filter(function (m) { return m[0] === cur; })[0], at = $('#atop');
+    if (at) at.innerHTML = '<button type="button" class="ib amt" id="amt" aria-label="Menu">' + IC.list + '</button><h1>' + esc(mt ? mt[1] : 'Admin') + '</h1><span class="sp"></span><a class="btn btn-k btn-xs" href="index.html" target="_blank" rel="noopener">View site</a>' + (U.me ? '<span class="achip"><img src="' + U.avImg(U.me.username) + '" alt="">' + esc(U.me.username) + '</span>' : '');
+    var amt = $('#amt'); if (amt) amt.onclick = function () { document.body.classList.toggle('amopen'); };
+    document.body.classList.remove('amopen');
     pane.innerHTML = '<p class="muted">Loading...</p>';
     try { P[cur](h[1]); } catch (e) { fail(e); }
   }
@@ -51,18 +59,20 @@
   // ---------- overview ----------
   P.overview = function () {
     menu().then(function (s) {
-      var max = Math.max.apply(null, s.chart.map(function (d) { return d.coins; }).concat([1]));
-      pane.innerHTML = '<div class="stat">' +
-        [['Members', U.c(s.members), ''], ['New today', s.newToday, ''], ['Online (15m)', s.online, ''], ['Offer coins today', U.c(s.offerCoinsToday), ''], ['Revenue today', '$' + s.revenueToday.toFixed(2), ''],
-          ['Pending withdrawals', s.pendingCount + ' · ' + U.usd(s.pendingCoins), s.pendingCount ? 'warn' : ''], ['Total paid', '$' + s.paidUsd.toFixed(2), ''], ['Coins owed (balances)', U.usd(s.owedCoins), 'warn'],
-          ['Faucet coins today', U.c(s.faucetCoinsToday), ''], ['Promo coins today', U.c(s.promoCoinsToday), ''], ['Flagged/muted/banned', s.flagged, s.flagged ? 'bad' : ''], ['Open tickets', s.openTickets, s.openTickets ? 'warn' : '']]
-          .map(function (x) { return '<div class="' + x[2] + '"><b>' + x[1] + '</b><span>' + x[0] + '</span></div>'; }).join('') + '</div>' +
-        box('<span>Offer coins — last 14 days</span>', '<div class="bb" style="padding-bottom:18px"><div class="chart">' + s.chart.map(function (d) {
-          var dd = new Date(d.day); return '<div style="height:' + Math.max(1, d.coins / max * 100) + '%" title="' + U.c(d.coins) + ' coins · ' + d.signups + ' signups"><span>' + (dd.getUTCMonth() + 1) + '/' + dd.getUTCDate() + '</span></div>';
-        }).join('') + '</div></div>') +
-        '<div class="row">' + box('<span>Offerwalls today</span>', T(['Wall', 'Coins credited'], Object.keys(s.walls).map(function (w) { return '<tr><td>' + esc(w) + '</td><td>' + U.c(s.walls[w]) + '</td></tr>'; }), 'No postbacks today.')) +
-        box('<span>Latest completions</span>', T(['When', 'Member', 'Offer', 'Coins'], s.recent.map(function (r) { return '<tr><td>' + U.ago(r.date) + '</td><td>' + esc(r.username) + '</td><td>' + esc(r.description) + '</td><td>' + U.coin(r.amount) + '</td></tr>'; }))) + '</div>' +
-        (CB.isLive ? '' : '<p class="msg info">Demo mode: everything is stored in this browser. Paste your Apps Script URL in js/config.js to go live.</p>');
+      var max = Math.max.apply(null, s.chart.map(function (d) { return d.coins; }).concat([1])), week = s.chart.slice(-7).reduce(function (a, d) { return a + d.coins; }, 0);
+      function kpi(label, val, sub, tone) { return '<div class="akpi ' + (tone || '') + '"><span>' + label + '</span><b>' + val + '</b><small>' + sub + '</small></div>'; }
+      var todo = [];
+      if (s.pendingCount) todo.push(['wallet', s.pendingCount + ' withdrawal' + (s.pendingCount > 1 ? 's' : '') + ' waiting', U.usd(s.pendingCoins) + ' to pay', '#withdrawals', 'Review']);
+      if (s.openTickets) todo.push(['ticket', s.openTickets + ' open support ticket' + (s.openTickets > 1 ? 's' : ''), 'Members are waiting for a reply', '#tickets', 'Open']);
+      if (s.flagged) todo.push(['shield', s.flagged + ' flagged / muted / banned member' + (s.flagged > 1 ? 's' : ''), 'Check for fraud', '#users', 'View']);
+      pane.innerHTML = '<div class="akpis">' + kpi('Members', U.c(s.members), (s.newToday ? '+' + s.newToday + ' today' : 'no new today') + ' · ' + s.online + ' online') + kpi('Paid out', '$' + s.paidUsd.toFixed(2), 'all time', 'g') +
+          kpi('Pending payouts', s.pendingCount, U.usd(s.pendingCoins), s.pendingCount ? 'o' : '') + kpi('Owed to members', U.usd(s.owedCoins), 'unpaid balances') + '</div>' +
+        '<div class="arow"><div class="acard"><h3>Needs attention</h3>' + (todo.length ? todo.map(function (t) { return '<a class="atodo" href="' + t[3] + '"><i>' + IC[t[0]] + '</i><span><b>' + t[1] + '</b><small>' + t[2] + '</small></span><em>' + t[4] + '</em></a>'; }).join('') : '<p class="aok">' + IC.check + 'All caught up — nothing waiting.</p>') + '</div>' +
+          '<div class="acard"><h3>Offer points <small>last 14 days · ' + U.c(week) + ' this week</small></h3><div class="achart">' + s.chart.map(function (d) {
+            var dd = new Date(d.day); return '<div title="' + U.c(d.coins) + ' pts · ' + d.signups + ' signups"><i style="height:' + Math.max(2, d.coins / max * 100) + '%"></i><span>' + (dd.getUTCMonth() + 1) + '/' + dd.getUTCDate() + '</span></div>';
+          }).join('') + '</div></div></div>' +
+        '<div class="acard"><h3>Recent activity <a href="#postbacks">Postback log</a></h3>' + (s.recent.length ? s.recent.slice(0, 6).map(function (r) { return '<div class="aact"><img src="' + U.avImg(r.username) + '" alt=""><span><b>' + esc(r.username) + '</b> ' + esc(r.description) + '</span><em>' + U.coin(r.amount) + '</em><small>' + U.ago(r.date) + '</small></div>'; }).join('') : '<p class="muted">No offers completed yet.</p>') + '</div>' +
+        (CB.isLive ? '' : '<p class="msg info">Demo mode: everything is stored in this browser.</p>');
     }).catch(fail);
   };
 
@@ -431,11 +441,26 @@
   };
 
   // ---------- settings & logs ----------
+  var SGROUPS = [
+    ['General', 'Site name, links and the banner members see', [['siteName', 'Site name'], ['siteUrl', 'Site address (URL)'], ['announcement', 'Announcement banner (empty = none)'], ['adminPin', 'Admin login PIN (empty = no PIN)']]],
+    ['Points & rewards', 'How much points are worth and free bonuses', [['coinsPerDollar', 'Points per $1'], ['signupBonus', 'Sign-up bonus (points)'], ['referralPercent', 'Referral commission (%)'], ['levelCoins', 'Points per level'], ['faucetCoins', 'Faucet points per claim'], ['faucetMinutes', 'Minutes between faucet claims'], ['faucetLevelBonus', 'Extra faucet points per level']]],
+    ['Daily goal & poll', 'Daily bonus for active members', [['dailyGoalTasks', 'Tasks needed for the daily goal'], ['dailyGoalCoins', 'Daily goal bonus (points, 0 = off)'], ['pollQuestion', 'Daily poll question'], ['pollOptions', 'Poll answers (separate with |)'], ['pollCoins', 'Points for voting']]],
+    ['Contests & chat', 'Leaderboard prizes and chat rules', [['lbDaily', 'Daily contest prizes'], ['lbWeekly', 'Weekly contest prizes'], ['lbMonthly', 'Monthly contest prizes'], ['chatMinEarned', 'Points needed before a member can chat']]],
+    ['Instant crypto payouts', 'Automatic payouts for trusted members', [['payoutProvider', 'Provider (off / nowpayments / demo)'], ['instantCryptoLevel', 'Member level needed'], ['instantCryptoMaxUsd', 'Max per payout ($)'], ['instantCryptoDailyUsd', 'Max per member per day ($)'], ['instantCryptoDailyTotalUsd', 'Max for the whole site per day ($)'], ['instantMinAgeDays', 'Account age needed (days)'], ['nowSandbox', 'Use NOWPayments test server']]],
+    ['Advanced', 'Only change these if you know you need to', [['autoGiftCards', 'Deliver gift card codes from stock automatically'], ['postbackBaseUrl', 'Postback relay URL'], ['demoMode', 'Demo mode']]]];
   P.settings = function () {
     api('adminSettings').then(function (l) {
-      pane.innerHTML = box('<span>Site settings</span>', '<form class="f bb" id="sf">' + l.map(function (s) {
-        return '<label>' + esc(s.key) + ' <span class="muted" style="font-weight:normal">— ' + esc(s.description) + '</span>' + (/^(true|false)$/.test(s.value) ? '<select name="' + esc(s.key) + '">' + opts(['true', 'false'], s.value) + '</select>' : '<input type="text" name="' + esc(s.key) + '" value="' + esc(s.value) + '">') + '</label>';
-      }).join('') + '<p class="msg hidden"></p><div><button class="btn btn-g" type="submit">Save Settings</button></div></form>', 'g');
+      var v = {}, d = {}; l.forEach(function (x) { v[x.key] = x.value; d[x.key] = x.description; });
+      function field(f) {
+        var k = f[0], val = v[k] == null ? '' : v[k];
+        var input = /^(true|false)$/.test(val) ? '<select name="' + k + '"><option value="true"' + (val === 'true' ? ' selected' : '') + '>Yes</option><option value="false"' + (val !== 'true' ? ' selected' : '') + '>No</option></select>'
+          : String(val).length > 60 || k === 'announcement' ? '<textarea name="' + k + '" rows="2">' + esc(val) + '</textarea>' : '<input type="text" name="' + k + '" value="' + esc(val) + '"' + (k === 'adminPin' ? ' autocomplete="off"' : '') + '>';
+        return '<label title="' + esc(d[k] || '') + '">' + esc(f[1]) + input + '</label>';
+      }
+      pane.innerHTML = '<form id="sf">' + SGROUPS.map(function (g, i) {
+          return '<details class="sgrp"' + (i === 0 ? ' open' : '') + '><summary><span><b>' + g[0] + '</b><small>' + g[1] + '</small></span></summary><div class="f sgf">' + g[2].map(field).join('') + '</div></details>';
+        }).join('') + '<p class="muted" style="margin:6px 2px 14px">Gift cards and the spin event have their own pages in the menu.</p>' +
+        '<div class="sbar"><button class="btn btn-g" type="submit">Save settings</button><p class="msg hidden"></p></div></form>';
       $('#sf').onsubmit = function (e) { e.preventDefault(); var f = this; api('adminSaveSettings', { settings: U.fd(f) }).then(function () { U.say($('.msg', f), 'Saved.', 'ok'); }).catch(function (x) { U.say($('.msg', f), x.message); }); };
     }).catch(fail);
   };
