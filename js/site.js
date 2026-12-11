@@ -43,31 +43,32 @@
 
   // =============== HOME (2009 portal) ===============
   R.home = function () {
-    function card(img, title, sub, btn, cls, href) {
-      return '<a class="rcard" href="' + href + '"><img src="images/' + img + '" alt=""><span><b>' + title + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + (btn ? '<em class="btn ' + cls + ' btn-xs">' + btn + '</em>' : '') + '</span></a>';
+    var go = function (h) { return me ? '#' + h : '#join'; };
+    function way(ic, tone, title, text, cta, href) {
+      return '<a class="mcard" href="' + href + '"><span class="mic ' + tone + '"><img src="images/' + ic + '" alt=""></span><b>' + title + '</b><p>' + text + '</p><em>' + cta + ' <svg viewBox="0 0 24 24"><path d="M5 12h12m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></em></a>';
     }
-    var join = me ? '' : '<div class="inl" style="justify-content:center;margin-top:12px"><a class="btn btn-g btn-lg" href="#" data-auth="join">Join Free</a><a class="btn btn-b btn-lg" href="#" data-auth="login">Login</a></div>';
-    var go = function (h) { return me ? '#' + h : '#login'; };
-    view.innerHTML = '<div class="rz"><div class="col">' +
-      '<div class="rhero"><h1>Earn Free Cash, Gift Cards &amp; Rewards!</h1><p>Join thousands of members earning extra money every day!<br>Fast Payouts &bull; Free to Join</p>' + join + '</div>' +
-      '<h2 class="rsec">Ways to Earn</h2><div class="rgrid">' +
-        card('ic-survey.svg', 'Complete Surveys &amp; Offers', '', 'Complete Offers', 'btn-b', go('offerwalls')) +
-        card('ic-apps.svg', 'Download Apps &amp; Mobile Tasks', '', 'Download Apps', 'btn-g', go('apps')) +
-        card('ic-games.svg', 'Play Games &amp; Watch Videos', '', 'Play Games', 'btn-o', go('games')) + '</div>' +
-      '<h2 class="rsec">Cashout Rewards</h2><div class="rgrid">' +
-        card('moneybag.svg', 'PayPal Cash', 'PayPal &amp; cash payouts', '', '', go('cashout')) +
-        card('crypto-coins.svg', 'Crypto Rewards', 'Bitcoin, Litecoin, Solana &amp; more', '', '', go('cashout')) +
-        card('gift-box.svg', 'Gift Cards', 'Visa, Amazon, Steam &amp; more', '', '', go('cashout')) + '</div>' +
-      '<h2 class="rsec">Site Statistics</h2><div class="rstats"><div><span>Offers Completed:</span><b id="rs1">—</b></div><div><span>Total Paid Out:</span><b id="rs2">—</b></div><div><span>Registered Members:</span><b id="rs3">—</b></div><div><span>Members Online:</span><b id="rs4">—</b></div></div>' +
-      '</div><div class="col"><div class="box rchat"><div class="bh"><span>Community Chat</span></div><div class="rcsub"><a href="#help/terms">Chat Rules</a><span><i class="dot"></i>Online</span></div><div id="hchat"></div>' +
-      (me ? '' : '<p class="pad muted" style="margin:0">Log in to chat with other members.</p>') + '</div></div></div>';
+    function pay(ic, name, sub) { return '<a class="mpay" href="' + go('cashout') + '"><img src="images/' + ic + '" alt=""><span><b>' + name + '</b><small>' + sub + '</small></span></a>'; }
+    view.innerHTML = '<div class="mh"><div class="mmain">' +
+      '<section class="mhero"><div class="mtx"><span class="mtag"><i class="live"></i> Paying members daily since 2010</span>' +
+        '<h1>Get paid for<br><em>surveys, apps &amp; games</em></h1><p>Earn points for simple online tasks and cash out to PayPal, crypto or gift cards — from just $1.</p>' +
+        '<div class="mcta">' + (me ? '<a class="btn btn-b btn-lg" href="#earn">Start earning</a><a class="btn btn-k btn-lg" href="#cashout">Cash out</a>' : '<a class="btn btn-g btn-lg" href="#" data-auth="join">Join free</a><a class="btn btn-k btn-lg" href="#" data-auth="login">Log in</a>') + '</div>' +
+        '<div class="mnums"><div><b id="rs2">—</b><span>paid out</span></div><div><b id="rs3">—</b><span>members</span></div><div><b id="rs4">—</b><span>online now</span></div></div></div>' +
+        '<div class="mart"><img src="images/hero-laptop.svg" alt=""><div class="mfloat" id="mfloat"></div></div></section>' +
+      '<section><div class="mhead"><h2>Ways to earn</h2><a href="' + go('earn') + '">See all</a></div><div class="mways">' +
+        way('ic-survey.svg', 't-blue', 'Surveys &amp; offers', 'Share your opinion and try new products.', 'Complete offers', go('offerwalls')) +
+        way('ic-apps.svg', 't-green', 'Apps &amp; mobile tasks', 'Install apps and reach simple goals.', 'Download apps', go('apps')) +
+        way('ic-games.svg', 't-orange', 'Games &amp; videos', 'Play games and watch short videos.', 'Play games', go('games')) + '</div></section>' +
+      '<section><div class="mhead"><h2>Cash out your way</h2><a href="' + go('cashout') + '">Rewards shop</a></div><div class="mpays">' +
+        pay('pay-paypal.svg', 'PayPal', 'Cash payouts') + pay('pay-btc.svg', 'Bitcoin', 'Crypto') + pay('pay-ltc.svg', 'Litecoin', 'Fast &amp; low fees') + pay('pay-sol.svg', 'Solana', 'Crypto') + pay('gift-box.svg', 'Gift cards', 'Visa, Amazon &amp; more') + '</div></section>' +
+      '</div><aside class="mside"><div class="mchat"><div class="mch"><b>Community chat</b><span><i class="dot"></i><em id="rs4b">—</em> online</span></div><div id="hchat"></div>' +
+        (me ? '' : '<p class="mjoin"><a href="#" data-auth="login">Log in</a> to chat with other members.</p>') + '</div></aside></div>';
     $$('[data-auth]', view).forEach(function (x) { x.onclick = function (e) { e.preventDefault(); U.authModal(x.getAttribute('data-auth')); }; });
-    $$('a.rcard[href="#login"]', view).forEach(function (x) { x.onclick = function (e) { e.preventDefault(); U.authModal('join'); }; });
+    $$('a[href="#join"]', view).forEach(function (x) { x.onclick = function (e) { e.preventDefault(); U.authModal('join'); }; });
     U.shoutbox($('#hchat'));
     function fill(st) {
-      if (!$('#rs1')) return;
-      $('#rs1').textContent = U.c(st.completedOffers); $('#rs2').textContent = '$' + Number(st.paidUsd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      $('#rs3').textContent = U.c(st.members); $('#rs4').textContent = U.c(st.online);
+      if (!$('#rs2')) return;
+      $('#rs2').textContent = U.short(st.paidUsd); $('#rs3').textContent = U.c(st.members); $('#rs4').textContent = U.c(st.online); $('#rs4b').textContent = U.c(st.online);
+      $('#mfloat').innerHTML = st.withdrawals.slice(0, 2).map(function (w) { return '<div><img src="' + U.payIcon(w.rewardName) + '" alt=""><span><b>' + esc(w.username) + '</b><small>just cashed out</small></span><em>$' + Number(w.usd).toFixed(2) + '</em></div>'; }).join('');
     }
     if (U.stats) fill(U.stats); U.onStats = fill;
     if (!me && location.hash === '#login') U.authModal('login');
