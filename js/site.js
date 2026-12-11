@@ -298,26 +298,28 @@
   }
 
   // =============== SPIN EVENT ===============
-  var EVC = ['#6b7686', '#3f7fc5', '#2e9e6b', '#c9d3de', '#6aa832', '#d0453c', '#8e5bd6', '#e86c2c', '#e8b923', '#19b5c9'];
+  var EVT = [['Common', '#9fb0c4'], ['Uncommon', '#5fd068'], ['Rare', '#4aa8ff'], ['Epic', '#b57bff'], ['Legendary', '#ffc83d']];
+  var COIN = '<svg class="ecoin" viewBox="0 0 48 48"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9a0"/><stop offset=".55" stop-color="#f5b82a"/><stop offset="1" stop-color="#c98612"/></linearGradient></defs><circle cx="24" cy="26" r="19" fill="#a8690a"/><circle cx="24" cy="23" r="19" fill="url(#cg)"/><circle cx="24" cy="23" r="14.5" fill="none" stroke="#fff3c4" stroke-opacity=".7" stroke-width="1.6"/><text x="24" y="30" text-anchor="middle" font-family="Arial Black,Arial" font-weight="900" font-size="19" fill="#9a5f05">$</text></svg>';
   R.event = function () {
     api('event', {}).then(function (ev) {
       if (!ev.on) { view.innerHTML = '<div class="oempty" style="margin:30px auto;max-width:520px">There is no event running right now. Check back soon!</div>'; return; }
       var prizes = ev.prizes, sorted = prizes.slice().sort(function (a, b) { return a - b; });
-      function color(v) { return EVC[Math.min(EVC.length - 1, sorted.indexOf(v))]; }
-      function tile(v) { var c = color(v); return '<div class="evt" style="--c:' + c + '"><b>' + U.c(v) + '</b>' + U.ic.coins + '</div>'; }
+      function tier(v) { var i = sorted.indexOf(v), n = sorted.length; return EVT[Math.min(4, Math.floor(i / n * 5))]; }
+      function color(v) { return tier(v)[1]; }
+      function tile(v) { var t = tier(v); return '<div class="evt" style="--c:' + t[1] + '">' + COIN + '<b>' + U.c(v) + '</b><small>' + t[0] + '</small></div>'; }
       var REP = 14, strip = ''; for (var r = 0; r < REP; r++) strip += prizes.map(tile).join('');
       var m = ev.me || { spinsLeft: 0, won: 0, toNext: ev.per };
       view.innerHTML = '<div class="evwrap"><h1 class="evh">' + U.ic.spark + esc(ev.name) + U.ic.spark + '</h1>' +
-        '<div class="evbox"><div class="evreel" id="evreel"><div class="evstrip" id="evstrip">' + strip + '</div><span class="evmark"></span></div>' +
+        '<div class="evbox"><div class="evreel" id="evreel"><div class="evstrip" id="evstrip">' + strip + '</div><span class="evwin"></span><span class="evptr t"></span><span class="evptr b"></span></div>' +
         '<div class="evctl"><button class="btn btn-b btn-lg" id="evspin" type="button"' + (me && m.spinsLeft ? '' : ' disabled') + '>' + (me ? 'Spin' : 'Log in to spin') + '</button>' +
         '<p>Spins left: <b id="evleft">' + m.spinsLeft + '</b></p><p>Won during event: <b id="evwon">' + U.c(m.won) + '</b> pts</p>' + (me ? '<p class="muted" id="evnext">' + U.c(m.toNext) + ' more offer points for your next spin</p>' : '') + (m.bonus ? '<p class="g" style="font-size:13px">Includes ' + m.bonus + ' free spin' + (m.bonus > 1 ? 's' : '') + ' from the team</p>' : '') + '<p class="msg hidden" id="evmsg"></p></div></div>' +
         '<div class="evinfo"><h3>How does it work?</h3><p>Every <b>' + U.c(ev.per) + ' points</b> you earn from offers during the event gives you 1 spin, with prizes from ' + U.c(sorted[0]) + ' to ' + U.c(sorted[sorted.length - 1]) + ' points!</p>' +
         '<h3>What prizes can be won?</h3><p>Every spin wins! Prizes: ' + sorted.map(function (v) { return U.c(v); }).join(', ') + ' points. Prizes go straight to your balance.</p></div>' +
         (ev.recent.length ? '<div class="evinfo"><h3>Latest winners</h3><div class="evwins">' + ev.recent.map(function (x) { return '<span>' + esc(x.username) + ' <b style="color:' + color(x.prize) + '">+' + U.c(x.prize) + '</b></span>'; }).join('') + '</div></div>' : '') + '</div>';
       var stripEl = $('#evstrip'), reel = $('#evreel'), tw = 0, pos = 0;
-      function measure() { var t = $('.evt', stripEl); tw = t.offsetWidth + 10; }
+      function measure() { var t = $('.evt', stripEl); tw = t.offsetWidth + 12; }
       function center(i, animate) {
-        measure(); var x = -(i * tw) + reel.clientWidth / 2 - (tw - 10) / 2;
+        measure(); var x = -(i * tw) + reel.clientWidth / 2 - (tw - 12) / 2;
         stripEl.style.transition = animate ? 'transform 5.2s cubic-bezier(.12,.72,.08,1)' : 'none'; stripEl.style.transform = 'translateX(' + x + 'px)'; pos = i;
       }
       center(prizes.length * 2 + Math.floor(prizes.length / 2), false);
@@ -330,7 +332,7 @@
           center(prizes.length * 2 + (pos % prizes.length), false); void stripEl.offsetWidth;
           var target = prizes.length * (REP - 3) + r.index; center(target, true);
           setTimeout(function () {
-            $$('.evt', stripEl)[target].classList.add('win');
+            $$('.evt', stripEl)[target].classList.add('win'); reel.classList.add('hit'); setTimeout(function () { reel.classList.remove('hit'); }, 900);
             U.me = me = r.user; U.paint();
             $('#evleft').textContent = r.spinsLeft; $('#evwon').textContent = U.c(r.won); var nx = $('#evnext'); if (nx) nx.textContent = U.c(r.toNext) + ' more offer points for your next spin';
             U.say('#evmsg', 'You won ' + U.c(r.prize) + ' points!', 'ok'); btn.disabled = r.spinsLeft < 1;
