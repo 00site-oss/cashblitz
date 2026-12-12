@@ -5,7 +5,7 @@ import { useApp } from './AppProvider';
 import { explorer } from '@/lib/client';
 import { Button, Card, Icon, Loading, cx } from './ui';
 
-const SUB = [['/dashboard', 'Dashboard', 'home'], ['/daily', 'Daily Bonus', 'check'], ['/promo', 'Promo Codes', 'tag'], ['/refer', 'Referrals', 'users'], ['/account', 'My Account', 'user']];
+const SUB = [['/dashboard', 'Dashboard', 'home'], ['/refer', 'Referrals', 'users'], ['/account', 'My Account', 'user']];
 
 /** Members-only page: shows a join prompt to guests and the small side menu to members. */
 export function MemberPage({ title, children, side = true }) {
