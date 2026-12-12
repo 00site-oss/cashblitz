@@ -19,12 +19,12 @@ export default function SiteShell({ children }) {
     <div className="pb-20 md:pb-0">
       <div className="mx-auto max-w-[1100px] px-2.5 md:px-4">
         <Header />
-        <nav className="hidden overflow-hidden rounded-t-xl border border-[#2f5c8a] bg-gradient-to-b from-[#24507c] to-[#1b416a] shadow-[inset_0_1px_0_rgb(255_255_255/.15)] md:block">
-          <div className="no-scrollbar flex gap-0.5 overflow-x-auto p-1.5">
+        <nav className="hidden overflow-hidden rounded-t-xl border border-b-0 border-white/10 bg-[#132c4a]/80 md:block">
+          <div className="no-scrollbar flex gap-1 overflow-x-auto px-2 py-1.5">
             {NAV.map(([h, label, ic]) => (
-              <Link key={h} href={h} className={cx('flex flex-none items-center gap-2 rounded-lg px-3.5 py-2 text-[13.5px] font-semibold transition',
-                active(path, h) ? 'bg-gradient-to-b from-[#4f9be0] to-[#2f78c2] !text-white shadow-[inset_0_1px_0_rgb(255_255_255/.3),0_2px_8px_rgb(20_90_170/.45)]' : '!text-soft hover:bg-white/5 hover:!text-white')}>
-                <Icon name={ic} className={cx('h-[17px] w-[17px]', active(path, h) ? 'text-white' : 'text-[#7fbfee]')} />{label}
+              <Link key={h} href={h} className={cx('flex flex-none items-center gap-2 rounded-lg px-3 py-2 text-[13.5px] font-medium transition',
+                active(path, h) ? 'bg-white/10 !text-white' : '!text-muted hover:bg-white/5 hover:!text-white')}>
+                <Icon name={ic} className={cx('h-4 w-4', active(path, h) ? 'text-sky' : 'text-muted/80')} />{label}
               </Link>
             ))}
             {ev && (
@@ -36,10 +36,10 @@ export default function SiteShell({ children }) {
           </div>
         </nav>
         <PayoutStrip />
-        <main className="rounded-b-xl border border-t-0 border-[#2f5c8a] bg-gradient-to-b from-[#1a3a5f] to-[#163352] px-3 py-4 shadow-[0_16px_40px_rgb(0_0_0/.4)] md:px-5 md:py-5">{children}</main>
+        <main className="rounded-b-xl border border-t-0 border-white/10 bg-[#163352]/80 px-3 py-4 shadow-[0_16px_40px_rgb(0_0_0/.3)] md:px-5 md:py-5">{children}</main>
         <Footer />
       </div>
-      <nav className="fixed inset-x-0 bottom-0 z-50 flex border-t border-[#3a6a9b] bg-gradient-to-b from-[#244d78] to-[#163656] pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-50 flex border-t border-white/10 bg-[#10243f]/95 backdrop-blur pb-[env(safe-area-inset-bottom)] md:hidden">
         {MNAV.concat(ev ? [['/event', 'Event', 'spark']] : []).map(([h, label, ic]) => (
           <Link key={h} href={h} className={cx('flex flex-1 flex-col items-center gap-0.5 py-2 text-[10.5px] font-bold uppercase', h === '/event' ? '!text-gold' : active(path, h) ? '!text-sky' : '!text-soft')}>
             <Icon name={ic} className="h-5 w-5" />{label}
@@ -61,21 +61,21 @@ function Header() {
   }, []);
   async function openBell() { if (bell) return setBell(null); setMenu(false); setBell([]); try { setBell(await api('notifications')); } catch (e) { setBell([]); } }
   return (
-    <header className="flex items-center justify-between gap-3 py-2.5 md:py-4" ref={ref}>
-      <Link href="/" className="flex-none"><img src="/images/logo-cb.png" alt="CashBlitz" className="h-[30px] w-auto drop-shadow-[0_3px_8px_rgb(0_0_0/.4)] md:h-[56px]" /></Link>
+    <header className="flex items-center justify-between gap-3 py-2.5 md:py-3.5" ref={ref}>
+      <Link href="/" className="flex-none"><img src="/images/logo-cb.png" alt="CashBlitz" className="h-[28px] w-auto md:h-[44px]" /></Link>
       {!ready ? <span /> : user ? (
         <div className="relative flex items-center gap-2">
-          <Link href="/cashout" className="flex h-8 items-center gap-1.5 rounded-full border border-[#3a6a9b] bg-gradient-to-b from-[#24496f] to-[#1a3a5c] px-3 !text-white md:h-10 md:px-3.5" title="Your balance">
-            <span className="text-gold">★</span><b className="text-[13px] md:text-[15px]">{fmt.c(user.balance)}</b><span className="hidden text-[12.5px] text-muted md:inline">pts</span>
-            <span className="ml-1 hidden border-l border-[#3a6a9b] pl-2.5 text-sm font-bold text-money md:inline">{fmt.usd(user.balance, cpd)}</span>
+          <Link href="/cashout" className="flex h-8 items-center gap-1.5 rounded-full border border-white/10 bg-white/5 hover:bg-white/10 px-3 !text-white md:h-9 md:px-3" title="Your balance">
+            <span className="text-gold">★</span><b className="text-[13px] md:text-[14px]">{fmt.c(user.balance)}</b><span className="hidden text-[12.5px] text-muted md:inline">pts</span>
+            <span className="ml-1 hidden border-l border-white/10 pl-2.5 text-[13px] font-semibold text-money md:inline">{fmt.usd(user.balance, cpd)}</span>
           </Link>
-          <button type="button" onClick={openBell} aria-label="Notifications" className="flex h-8 w-8 items-center justify-center rounded-full border border-[#3a6a9b] bg-gradient-to-b from-[#24496f] to-[#1a3a5c] text-white md:h-10 md:w-10"><Icon name="bell" className="h-4 w-4 md:h-[18px] md:w-[18px]" /></button>
-          <button type="button" onClick={(e) => { e.stopPropagation(); setBell(null); setMenu(!menu); }} className="flex h-8 items-center gap-2 rounded-full border border-[#3a6a9b] bg-gradient-to-b from-[#24496f] to-[#1a3a5c] p-0 text-white md:h-10 md:pl-1 md:pr-2">
-            <img src={avatar(user.username)} alt="" className="h-[30px] w-[30px] rounded-full md:h-8 md:w-8" /><span className="hidden max-w-[120px] truncate text-sm font-semibold md:inline">{user.username}</span>
+          <button type="button" onClick={openBell} aria-label="Notifications" className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/5 hover:bg-white/10 text-soft md:h-9 md:w-9"><Icon name="bell" className="h-4 w-4 md:h-[18px] md:w-[18px]" /></button>
+          <button type="button" onClick={(e) => { e.stopPropagation(); setBell(null); setMenu(!menu); }} className="flex h-8 items-center gap-2 rounded-full border border-white/10 bg-white/5 hover:bg-white/10 p-0 text-white md:h-9 md:pl-1 md:pr-2">
+            <img src={avatar(user.username)} alt="" className="h-[30px] w-[30px] rounded-full md:h-7 md:w-7" /><span className="hidden max-w-[120px] truncate text-[13.5px] font-medium md:inline">{user.username}</span>
             <svg viewBox="0 0 24 24" className="hidden h-4 w-4 fill-muted md:block"><path d="M7 10l5 5 5-5z" /></svg>
           </button>
           {menu && (
-            <div className="absolute right-0 top-11 z-50 w-56 rounded-xl border border-[#3a6a9b] bg-[#18375a] p-1.5 shadow-2xl md:top-12" onClick={() => setMenu(false)}>
+            <div className="absolute right-0 top-11 z-50 w-56 rounded-xl border border-white/10 bg-[#18375a] p-1.5 shadow-2xl md:top-12" onClick={() => setMenu(false)}>
               <div className="mb-1 border-b border-line px-2.5 pb-2.5 pt-1.5"><b className="block text-white">{user.username}</b><small className="text-muted">Level {user.level}{user.role === 'admin' ? ' · Admin' : ''}</small></div>
               {[['/dashboard', 'Dashboard', 'home'], ['/account', 'My Account', 'user'], ['/cashout', 'Cash Out', 'wallet']].concat(user.role === 'admin' ? [['/admin', 'Admin Panel', 'shield']] : []).map(([h, l, ic]) => (
                 <Link key={h} href={h} className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] !text-soft hover:bg-white/5 hover:!text-white"><Icon name={ic} className="h-4 w-4 text-[#7fbfee]" />{l}</Link>
@@ -84,7 +84,7 @@ function Header() {
             </div>
           )}
           {bell && (
-            <div className="absolute right-0 top-11 z-50 max-h-[60vh] w-[min(320px,90vw)] overflow-y-auto rounded-xl border border-[#3a6a9b] bg-[#18375a] p-2 shadow-2xl md:top-12">
+            <div className="absolute right-0 top-11 z-50 max-h-[60vh] w-[min(320px,90vw)] overflow-y-auto rounded-xl border border-white/10 bg-[#18375a] p-2 shadow-2xl md:top-12">
               {bell.length ? bell.map((n, i) => <div key={i} className="border-b border-line/60 px-2 py-2 last:border-0"><b className="text-[13px] text-white">{n.title}</b><p className="text-[12.5px] text-muted">{n.text}</p><small className="text-[11px] text-muted/70">{fmt.ago(n.date)}</small></div>) : <p className="p-3 text-sm text-muted">No notifications yet.</p>}
             </div>
           )}
@@ -103,13 +103,13 @@ function PayoutStrip() {
   const { stats } = useApp();
   const list = (stats && stats.withdrawals) || [];
   return (
-    <div className="flex items-center gap-3 border-x border-b border-t border-[#2a5480] bg-[#142f4f] px-2.5 py-2 max-md:rounded-t-xl md:border-t-0 md:px-4">
-      <b className="flex flex-none items-center gap-2 text-[13px] text-soft"><i className="live-dot h-2 w-2 rounded-full bg-green-500" /><span className="hidden md:inline">Recent payouts</span></b>
-      <div className="no-scrollbar flex gap-2 overflow-x-auto">
+    <div className="flex items-center gap-3 border-x border-b border-t border-white/10 bg-[#11284a]/70 px-3 py-1.5 max-md:rounded-t-xl md:border-t md:px-4">
+      <span className="flex flex-none items-center gap-1.5 text-[12px] text-muted"><i className="live-dot h-1.5 w-1.5 rounded-full bg-green-500" /><span className="hidden md:inline">Recent payouts</span></span>
+      <div className="no-scrollbar flex gap-4 overflow-x-auto">
         {list.length ? list.slice(0, 8).map((w, i) => (
-          <span key={i} title={w.rewardName} className="flex flex-none items-center gap-2 rounded-full border border-[#2f5b88] bg-[#1b3d62] py-1 pl-1.5 pr-1 text-[12.5px] text-[#d9e7f4]">
-            <img src={payIcon(w.rewardName)} alt="" className="h-4 w-4 rounded" />{w.username}
-            <em className="rounded-full border border-green-500/50 bg-green-500/15 px-2 py-px text-[12px] font-bold not-italic text-money">${Number(w.usd).toFixed(2)}</em>
+          <span key={i} title={w.rewardName} className="flex flex-none items-center gap-1.5 text-[12.5px] text-soft">
+            <img src={payIcon(w.rewardName)} alt="" className="h-3.5 w-3.5 rounded-sm opacity-80" />{w.username}
+            <b className="font-semibold text-money">${Number(w.usd).toFixed(2)}</b>
           </span>
         )) : <span className="text-[12.5px] text-muted">No payouts yet — be the first!</span>}
       </div>
