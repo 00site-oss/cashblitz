@@ -28,7 +28,7 @@ export default function ChatPanel() {
   return (
     <>
       <div onClick={() => setChat(false)} className={cx('fixed inset-0 z-[90] bg-black/40 transition-opacity md:hidden', chat ? 'opacity-100' : 'pointer-events-none opacity-0')} />
-      <aside aria-hidden={!chat} className={cx('fixed bottom-0 right-0 top-0 z-[95] flex w-full flex-col border-l border-white/10 bg-[#0f2440]/97 shadow-[-20px_0_50px_rgb(0_0_0/.35)] backdrop-blur transition-transform duration-300 sm:w-[360px]', chat ? 'translate-x-0' : 'pointer-events-none translate-x-full')}>
+      <aside aria-hidden={!chat} className={cx('fixed bottom-[calc(66px+env(safe-area-inset-bottom))] right-0 top-0 z-[95] flex w-full md:bottom-0 flex-col border-l border-white/10 bg-[#0f2440]/97 shadow-[-20px_0_50px_rgb(0_0_0/.35)] backdrop-blur transition-transform duration-300 sm:w-[360px]', chat ? 'translate-x-0' : 'pointer-events-none translate-x-full')}>
         <header className="flex items-center gap-2.5 border-b border-white/10 px-4 py-3">
           <i className="live-dot h-2 w-2 rounded-full bg-green-500" />
           <b className="flex-1 text-[15px] text-white">Live Chat</b>
