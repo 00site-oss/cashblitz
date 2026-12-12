@@ -78,7 +78,7 @@ export function Payouts() {
   if (e) return <ErrorBox error={e} />;
   if (!o) return <Loading />;
   const ready = o.keys.apiKey && o.keys.email && o.keys.password;
-  const Key = ({ k, label, type = 'password' }) => <Field label={<>{label} <Badge s={o.keys[k] ? 'on' : 'off'}>{o.keys[k] ? 'saved' : 'not set'}</Badge></>}><input type={type} name={k} autoComplete="off" placeholder={o.keys[k] ? 'leave blank to keep' : 'paste here'} /></Field>;
+  const Key = ({ k, label, type = 'password' }) => <Field key={k} label={<>{label} <Badge s={o.keys[k] ? 'on' : 'off'}>{o.keys[k] ? 'saved' : 'not set'}</Badge></>}><input type={type} name={k} autoComplete="off" placeholder={o.keys[k] ? 'leave blank to keep' : 'paste here'} /></Field>;
   async function saveKeys(ev) { ev.preventDefault(); const f = ev.currentTarget; try { await aapi('adminSavePayoutKeys', formData(f)); f.reset(); setKm({ k: 'ok', t: 'Saved.' }); load(); } catch (x) { setKm({ k: 'err', t: x.message }); } }
   async function sync() { setBusy(true); try { alert((await syncFromBrowser()) + ' payout(s) updated.'); } catch (x) { alert(x.message); } finally { setBusy(false); } }
   return (
@@ -95,7 +95,7 @@ export function Payouts() {
       </Panel>
       <Panel title="NOWPayments keys" right={<span className="text-[12px] text-muted">stored in your database — never shown again</span>}>
         <form onSubmit={saveKeys} className="flex flex-col gap-3">
-          <div className="grid gap-3 sm:grid-cols-2"><Key k="apiKey" label="API key" /><Key k="twofa" label="2FA secret (base32, from the authenticator setup)" /><Key k="email" label="Account email" type="email" /><Key k="password" label="Account password" /></div>
+          <div className="grid gap-3 sm:grid-cols-2">{Key({ k: "apiKey", label: "API key" })}{Key({ k: "twofa", label: "2FA secret (base32, from the authenticator setup)" })}{Key({ k: "email", label: "Account email", type: "email" })}{Key({ k: "password", label: "Account password" })}</div>
           {km && <Msg kind={km.k} text={km.t} />}<div><Button kind="green" type="submit">Save keys</Button></div>
         </form>
       </Panel>
@@ -122,7 +122,7 @@ export function Giftbit() {
   const o = d[0], st = settingsMap(d[1]);
   async function saveKey(ev) { ev.preventDefault(); setKm(''); try { await aapi('adminSaveGiftbitKey', { key: ev.currentTarget.key.value }); load(); } catch (x) { setKm(x.message); } }
   async function saveSet(ev) { ev.preventDefault(); try { await aapi('adminSaveSettings', { settings: formData(ev.currentTarget) }); setSm({ k: 'ok', t: 'Saved.' }); load(); } catch (x) { setSm({ k: 'err', t: x.message }); } }
-  const I = ({ k, l }) => <Field label={l}><input name={k} defaultValue={st[k] == null ? '' : st[k]} /></Field>;
+  const I = ({ k, l }) => <Field key={k} label={l}><input name={k} defaultValue={st[k] == null ? '' : st[k]} /></Field>;
   return (
     <>
       <Panel title="Gift cards — Giftbit" right={<span className="flex gap-1.5"><Badge s={o.keySaved ? 'on' : 'off'}>{o.keySaved ? 'KEY SAVED' : 'NO KEY'}</Badge><Badge s={o.testbed ? 'Pending' : 'on'}>{o.testbed ? 'TESTBED' : 'LIVE'}</Badge></span>}>
@@ -138,10 +138,10 @@ export function Giftbit() {
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Gift cards on Cashout"><YesNo name="gbCatalog" value={st.gbCatalog} yes="Giftbit catalog" no="Off (use Rewards & Stock)" /></Field>
             <Field label="Server"><YesNo name="gbTestbed" value={st.gbTestbed} yes="Testbed (free test money)" no="Live (real money)" /></Field>
-            <I k="gbFeePercent" l="Extra fee % (points)" />
-            <I k="gbMinUsd" l="Smallest card ($)" /><I k="gbMaxUsd" l="Largest card ($)" />
+            {I({ k: "gbFeePercent", l: "Extra fee % (points)" })}
+            {I({ k: "gbMinUsd", l: "Smallest card ($)" })}{I({ k: "gbMaxUsd", l: "Largest card ($)" })}
             <Field label="Send automatically"><YesNo name="gbAutoSend" value={st.gbAutoSend} yes="Yes, small cards instantly" no="No, I approve each one" /></Field>
-            <I k="gbAutoMaxUsd" l="Auto-send up to ($)" /><I k="gbAutoLevel" l="Auto-send from member level" />
+            {I({ k: "gbAutoMaxUsd", l: "Auto-send up to ($)" })}{I({ k: "gbAutoLevel", l: "Auto-send from member level" })}
           </div>
           <div className="flex items-center gap-3"><Button type="submit">Save settings</Button>{sm && <Msg kind={sm.k} text={sm.t} />}</div>
         </form>
@@ -186,7 +186,7 @@ function WallEditor({ w, isNew, presets, algos, base, onClose, onSaved }) {
   const last = useRef(''), ref = useRef(null);
   useEffect(() => { ref.current && ref.current.scrollIntoView({ behavior: 'smooth' }); }, []);
   const preset = presets[w.id] || null;
-  const I = ({ n, l, ...p }) => <Field label={l}><input name={n} defaultValue={w[n] || ''} {...p} /></Field>;
+  const I = ({ n, l, ...p }) => <Field key={n} label={l}><input name={n} defaultValue={w[n] || ''} {...p} /></Field>;
   async function save(ev) {
     ev.preventDefault(); const d = formData(ev.currentTarget); setBusy(true); setM('');
     try { await aapi('adminSaveWall', { wall: d, isNew, newKey: !!d.newKey }); onSaved(d.id.toLowerCase()); } catch (x) { setM(x.message); setBusy(false); }
@@ -200,27 +200,27 @@ function WallEditor({ w, isNew, presets, algos, base, onClose, onSaved }) {
         <form onSubmit={save} onInput={(ev) => { const f = ev.currentTarget; setVals({ id: f.id.value, postbackParams: f.postbackParams.value }); }} className="flex flex-col gap-3">
           {preset && preset.help && <Msg kind="info" text={preset.help} />}
           <div className="grid gap-3 sm:grid-cols-3">
-            <I n="id" l="Wall ID (lowercase)" readOnly={!isNew} /><I n="name" l="Display name" />
+            {I({ n: "id", l: "Wall ID (lowercase)", readOnly: !isNew })}{I({ n: "name", l: "Display name" })}
             <Field label="Category"><select name="category" defaultValue={w.category || 'offers'}>{WCATS.map((c) => <option key={c}>{c}</option>)}</select></Field>
-            <I n="description" l="Short description" /><I n="badge" l="Ribbon (HOT, +20%…)" />
-            <div className="grid grid-cols-2 gap-3"><I n="color" l="Color" /><I n="sort" l="Order" /></div>
+            {I({ n: "description", l: "Short description" })}{I({ n: "badge", l: "Ribbon (HOT, +20%…)" })}
+            <div className="grid grid-cols-2 gap-3">{I({ n: "color", l: "Color" })}{I({ n: "sort", l: "Order" })}</div>
           </div>
-          <I n="logo" l="Logo image URL (optional — only logos you have the right to use)" />
-          <I n="wallUrl" l="Offerwall link — put {user_id} where the member ID goes" placeholder="https://network.com/wall?app=123&uid={user_id}" />
+          {I({ n: "logo", l: "Logo image URL (optional — only logos you have the right to use)" })}
+          {I({ n: "wallUrl", l: "Offerwall link — put {user_id} where the member ID goes", placeholder: "https://network.com/wall?app=123&uid={user_id}" })}
           <div className="flex flex-wrap gap-4 text-[13.5px]">
             <label className="flex items-center gap-2"><input type="checkbox" name="active" defaultChecked={w.active === 'true'} /> Active</label>
             <label className="flex items-center gap-2"><input type="checkbox" name="embed" defaultChecked={w.embed !== 'false'} /> Show inside site (iframe)</label>
             {!isNew && <label className="flex items-center gap-2"><input type="checkbox" name="newKey" /> Make new postback key</label>}
           </div>
           <h4 className="mt-2 border-t border-line pt-3 font-bold text-white">Postback</h4>
-          <I n="postbackParams" l="Postback parameters (our_name={THEIR_MACRO}&…)" />
+          {I({ n: "postbackParams", l: "Postback parameters (our_name={THEIR_MACRO}&…)" })}
           <div className="grid gap-3 sm:grid-cols-3">
-            <I n="paramUser" l="User param" /><I n="paramTx" l="Transaction ID param" /><I n="paramAmount" l="Coins param" />
-            <I n="amountMultiplier" l="Coins multiplier" /><I n="paramPayout" l="Revenue ($) param" /><I n="paramOffer" l="Offer name param" />
-            <I n="paramStatus" l="Status param" /><I n="reversalValues" l="Chargeback values (comma)" /><I n="pendingValues" l="Pending values (comma)" />
+            {I({ n: "paramUser", l: "User param" })}{I({ n: "paramTx", l: "Transaction ID param" })}{I({ n: "paramAmount", l: "Coins param" })}
+            {I({ n: "amountMultiplier", l: "Coins multiplier" })}{I({ n: "paramPayout", l: "Revenue ($) param" })}{I({ n: "paramOffer", l: "Offer name param" })}
+            {I({ n: "paramStatus", l: "Status param" })}{I({ n: "reversalValues", l: "Chargeback values (comma)" })}{I({ n: "pendingValues", l: "Pending values (comma)" })}
             <Field label="Hash"><select name="hashAlgo" defaultValue={w.hashAlgo || 'none'}>{(algos || ['none']).map((a) => <option key={a}>{a}</option>)}</select></Field>
-            <I n="hashParam" l="Hash param" /><I n="hashTemplate" l="Hash formula e.g. {user}{rev}{secret}" />
-            <I n="secret" l="Secret key" /><I n="successResponse" l="Reply on success" />
+            {I({ n: "hashParam", l: "Hash param" })}{I({ n: "hashTemplate", l: "Hash formula e.g. {user}{rev}{secret}" })}
+            {I({ n: "secret", l: "Secret key" })}{I({ n: "successResponse", l: "Reply on success" })}
           </div>
           <Field label="Postback URL — paste into the network:"><code className="mono block break-all rounded-lg border border-line bg-black/25 p-2 text-[12.5px] text-sky">{pbUrl(base, { id: vals.id, postbackKey: w.postbackKey, postbackParams: vals.postbackParams })}</code></Field>
           <Msg text={m} /><div><Button kind="green" type="submit" busy={busy}>Save Offerwall</Button></div>
