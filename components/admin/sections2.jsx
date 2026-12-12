@@ -206,7 +206,7 @@ function WallEditor({ w, isNew, presets, algos, base, onClose, onSaved }) {
             <div className="grid grid-cols-2 gap-3">{I({ n: "color", l: "Color" })}{I({ n: "sort", l: "Order" })}</div>
           </div>
           {I({ n: "logo", l: "Logo image URL (optional — only logos you have the right to use)" })}
-          {I({ n: "wallUrl", l: "Offerwall link — put {user_id} where the member ID goes", placeholder: "https://network.com/wall?app=123&uid={user_id}" })}
+          {I({ n: "wallUrl", l: "Offerwall link (can be added later) — put {user_id} where the member ID goes", placeholder: "https://network.com/wall?app=123&uid={user_id}" })}
           <div className="flex flex-wrap gap-4 text-[13.5px]">
             <label className="flex items-center gap-2"><input type="checkbox" name="active" defaultChecked={w.active === 'true'} /> Active</label>
             <label className="flex items-center gap-2"><input type="checkbox" name="embed" defaultChecked={w.embed !== 'false'} /> Show inside site (iframe)</label>
