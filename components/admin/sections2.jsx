@@ -222,7 +222,9 @@ function WallEditor({ w, isNew, presets, algos, base, onClose, onSaved }) {
             {I({ n: "hashParam", l: "Hash param" })}{I({ n: "hashTemplate", l: "Hash formula e.g. {user}{rev}{secret}" })}
             {I({ n: "secret", l: "Secret key" })}{I({ n: "successResponse", l: "Reply on success" })}
           </div>
-          <Field label="Postback URL — paste into the network:"><code className="mono block break-all rounded-lg border border-line bg-black/25 p-2 text-[12.5px] text-sky">{pbUrl(base, { id: vals.id, postbackKey: w.postbackKey, postbackParams: vals.postbackParams })}</code></Field>
+          {w.postbackKey ? (
+            <Field label="Postback URL — copy this whole line into the network:"><code className="mono block select-all break-all rounded-lg border border-line bg-black/25 p-2 text-[12.5px] text-sky">{pbUrl(base, { id: vals.id, postbackKey: w.postbackKey, postbackParams: vals.postbackParams })}</code></Field>
+          ) : <Msg kind="info" text="Press Save Offerwall first, then open Edit again — your postback URL (with its secret key) appears here." />}
           <Msg text={m} /><div><Button kind="green" type="submit" busy={busy}>Save Offerwall</Button></div>
         </form>
         {!isNew && (
