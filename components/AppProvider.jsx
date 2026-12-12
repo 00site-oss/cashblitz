@@ -11,6 +11,7 @@ export function AppProvider({ children }) {
   const [ready, setReady] = useState(false);
   const [stats, setStats] = useState(null);
   const [auth, setAuth] = useState(null);      // 'login' | 'join' | null
+  const [chat, setChat] = useState(false);     // live chat panel open?
   const timer = useRef(null);
 
   const refreshMe = useCallback(async () => {
@@ -21,7 +22,7 @@ export function AppProvider({ children }) {
   const refreshStats = useCallback(async () => { try { setStats(await api('publicStats')); } catch (e) {} }, []);
 
   useEffect(() => {
-    try { const ref = new URLSearchParams(location.search).get('ref'); if (ref) localStorage.setItem('cb_ref', ref); } catch (e) {}
+    try { const sp = new URLSearchParams(location.search), ref = sp.get('ref'); if (ref) localStorage.setItem('cb_ref', ref); if (sp.get('chat')) setChat(true); } catch (e) {}
     refreshMe().finally(() => setReady(true));
     refreshStats();
     timer.current = setInterval(() => { if (!document.hidden) refreshStats(); }, 60000);
@@ -32,6 +33,6 @@ export function AppProvider({ children }) {
   const logout = useCallback(async () => { try { await api('logout'); } catch (e) {} setToken(''); setMe(null); location.href = '/'; }, []);
   const login = useCallback(async (token) => { setToken(token); await refreshMe(); }, [refreshMe]);
 
-  const value = { me, user: me && me.user, ready, stats, refreshMe, refreshStats, setUser, logout, login, cpd: (me && me.coinsPerDollar) || (stats && stats.coinsPerDollar) || 1000, auth, openAuth: setAuth };
+  const value = { me, user: me && me.user, ready, stats, refreshMe, refreshStats, setUser, logout, login, cpd: (me && me.coinsPerDollar) || (stats && stats.coinsPerDollar) || 1000, auth, openAuth: setAuth, chat, setChat };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

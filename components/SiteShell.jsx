@@ -5,15 +5,16 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp } from './AppProvider';
 import { api, avatar, fmt, payIcon } from '@/lib/client';
 import { Button, Field, Icon, Modal, Msg, cx, formData } from './ui';
+import ChatPanel from './ChatPanel';
 
-const NAV = [['/', 'Home', 'home'], ['/earn', 'Earn Points', 'coins'], ['/offerwalls', 'Offerwalls', 'list'], ['/cashout', 'Rewards Shop', 'cart'], ['/leaderboard', 'Leaderboard', 'trophy'], ['/help', 'Help & Support', 'help'], ['/chat', 'Live Chat', 'chat']];
-const MNAV = [['/', 'Home', 'home'], ['/earn', 'Earn', 'coins'], ['/cashout', 'Shop', 'cart'], ['/chat', 'Chat', 'chat'], ['/account', 'Account', 'user']];
+const NAV = [['/', 'Home', 'home'], ['/earn', 'Earn Points', 'coins'], ['/offerwalls', 'Offerwalls', 'list'], ['/cashout', 'Rewards Shop', 'cart'], ['/leaderboard', 'Leaderboard', 'trophy'], ['/help', 'Help & Support', 'help']];
+const MNAV = [['/', 'Home', 'home'], ['/earn', 'Earn', 'coins'], ['/cashout', 'Shop', 'cart'], ['#chat', 'Chat', 'chat'], ['/account', 'Account', 'user']];
 
 function active(path, href) { return href === '/' ? path === '/' : path === href || path.startsWith(href + '/'); }
 
 export default function SiteShell({ children }) {
   const path = usePathname();
-  const { stats } = useApp();
+  const { stats, chat, setChat } = useApp();
   const ev = stats && stats.event && stats.event.on;
   return (
     <div className="pb-20 md:pb-0">
@@ -27,6 +28,9 @@ export default function SiteShell({ children }) {
                 <Icon name={ic} className={cx('h-4 w-4', active(path, h) ? 'text-sky' : 'text-muted/80')} />{label}
               </Link>
             ))}
+            <button type="button" onClick={() => setChat(!chat)} className={cx('flex flex-none items-center gap-2 rounded-lg px-3 py-2 text-[13.5px] font-medium transition', chat ? 'bg-white/10 text-white' : 'text-muted hover:bg-white/5 hover:text-white')}>
+              <Icon name="chat" className={cx('h-4 w-4', chat ? 'text-sky' : 'text-muted/80')} />Live Chat
+            </button>
             {ev && (
               <Link href="/event" title={stats.event.name} className={cx('ml-1 flex flex-none items-center gap-2 rounded-lg border px-3.5 py-2 text-[13.5px] font-semibold',
                 active(path, '/event') ? 'border-gold bg-gold/30 !text-[#fff2c4]' : 'border-gold/55 bg-gold/10 !text-[#ffd76a] hover:bg-gold/20')}>
@@ -40,13 +44,18 @@ export default function SiteShell({ children }) {
         <Footer />
       </div>
       <nav className="fixed inset-x-0 bottom-0 z-50 flex border-t border-white/10 bg-[#10243f]/95 backdrop-blur pb-[env(safe-area-inset-bottom)] md:hidden">
-        {MNAV.concat(ev ? [['/event', 'Event', 'spark']] : []).map(([h, label, ic]) => (
+        {MNAV.concat(ev ? [['/event', 'Event', 'spark']] : []).map(([h, label, ic]) => h === '#chat' ? (
+          <button key={h} type="button" onClick={() => setChat(!chat)} className={cx('flex flex-1 flex-col items-center gap-0.5 py-2 text-[10.5px] font-bold uppercase', chat ? 'text-sky' : 'text-soft')}>
+            <Icon name={ic} className="h-5 w-5" />{label}
+          </button>
+        ) : (
           <Link key={h} href={h} className={cx('flex flex-1 flex-col items-center gap-0.5 py-2 text-[10.5px] font-bold uppercase', h === '/event' ? '!text-gold' : active(path, h) ? '!text-sky' : '!text-soft')}>
             <Icon name={ic} className="h-5 w-5" />{label}
           </Link>
         ))}
       </nav>
       <AuthModal />
+      <ChatPanel />
     </div>
   );
 }
