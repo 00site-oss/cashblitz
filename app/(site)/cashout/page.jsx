@@ -2,16 +2,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '@/components/AppProvider';
 import { MemberPage, PayRef } from '@/components/member';
-import { Badge, Button, Card, ErrorBox, Loading, Msg, Panel, Table, cx } from '@/components/ui';
+import { Badge, Button, Card, ErrorBox, Loading, Modal, Msg, Panel, Table, cx } from '@/components/ui';
 import { api, fmt, payIcon } from '@/lib/client';
 
 const RCAT = [['cash', 'Cash'], ['crypto', 'Crypto'], ['giftcard', 'Gift Cards']];
 
-export default function Cashout() { return <MemberPage title="Cashout / Withdraw"><Inner /></MemberPage>; }
+export default function Cashout() { return <MemberPage title="Cash Out" side={false}><Inner /></MemberPage>; }
 
 function Inner() {
   const { me, user, cpd, refreshMe } = useApp();
-  const [rewards, setRewards] = useState(null), [wd, setWd] = useState(null), [err, setErr] = useState(''), [pick, setPick] = useState(null), [done, setDone] = useState('');
+  const [rewards, setRewards] = useState(null), [wd, setWd] = useState(null), [err, setErr] = useState(''), [pick, setPick] = useState(null), [done, setDone] = useState(''), [tab, setTab] = useState(''), [all, setAll] = useState(false);
   const load = useCallback(async () => {
     try { await refreshMe(); const [r, w] = await Promise.all([api('rewards'), api('myWithdrawals')]); setRewards(r); setWd(w); } catch (e) { setErr(e.message); }
   }, [refreshMe]);
@@ -25,45 +25,55 @@ function Inner() {
   if (err) return <ErrorBox error={err} />;
   if (!rewards || !wd) return <Loading />;
   const cat = (me && me.giftCatalog) || {};
+  const tabs = RCAT.filter(([k]) => (k === 'giftcard' && cat.on) || rewards.some((r) => r.category === k && !(cat.on && k === 'giftcard')));
+  const cur = tab || (tabs[0] && tabs[0][0]);
+  const list = rewards.filter((r) => r.category === cur && !(cat.on && cur === 'giftcard'));
+  const hist = all ? wd : wd.slice(0, 5);
   function finished(text) { setPick(null); setDone(text); load(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   return (
-    <>
-      <Card className="grid grid-cols-2 gap-3 p-4 md:grid-cols-4">
-        <div className="col-span-2 md:col-span-1"><span className="text-[12.5px] text-muted">Available balance</span><b className="block text-[26px] font-extrabold text-white">{fmt.usd(user.balance, cpd)}</b></div>
-        <div><span className="text-[12.5px] text-muted">Points</span><b className="block text-xl text-white">{fmt.c(user.balance)}</b></div>
-        <div><span className="text-[12.5px] text-muted">Pending</span><b className="block text-xl text-white">{wd.filter((x) => x.status === 'Pending' || x.status === 'Processing').length}</b></div>
-        <div className="max-md:hidden"><span className="text-[12.5px] text-muted">Paid</span><b className="block text-xl text-white">{wd.filter((x) => x.status === 'Paid').length}</b></div>
-      </Card>
+    <div className="mx-auto flex w-full max-w-[860px] flex-col gap-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div><h1 className="text-[22px] font-bold text-white">Cash out</h1><p className="text-[13px] text-muted">Pick a method — most payouts arrive within minutes.</p></div>
+        <div className="text-right"><span className="text-[12px] text-muted">Balance</span><b className="block text-[24px] font-extrabold leading-none text-white">{fmt.usd(user.balance, cpd)} <span className="text-[13px] font-semibold text-muted">· {fmt.c(user.balance)} pts</span></b></div>
+      </div>
       {done && <Msg kind="ok" text={done} />}
-      {RCAT.map(([k, label]) => {
-        const list = rewards.filter((r) => r.category === k && !(cat.on && k === 'giftcard'));
-        return (
-          <div key={k} className="contents">
-            {k === 'giftcard' && cat.on && <Panel title={<>Gift Cards <span className="text-[13px] font-normal text-muted">— Visa, Mastercard &amp; hundreds of brands from ${cat.minUsd}</span></>}><GiftCatalog onDone={finished} /></Panel>}
-            {list.length > 0 && (
-              <Panel title={label}>
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-                  {list.map((r) => (
-                    <button key={r.id} type="button" disabled={!r.active} onClick={() => setPick(r)}
-                      className={cx('flex flex-col items-center gap-1.5 rounded-xl border bg-[#0f2741] p-3 text-center transition disabled:opacity-45', pick && pick.id === r.id ? 'border-brand-2 ring-2 ring-brand-2/40' : 'border-line hover:border-line-strong')}>
-                      <img src={r.logo || payIcon(r.name)} alt="" className="h-9" />
-                      <b className="text-[14px] text-white">{r.name}</b>
-                      <span className="text-[12px] text-muted">from {fmt.usd(r.denoms[0] || r.minCoins, cpd)}{r.feeCoins ? ' · fee ' + fmt.c(r.feeCoins) : ' · no fee'}</span>
-                      {r.instant && <span className="text-[11.5px] font-bold text-gold">⚡ Instant · Lv {(me.instant || {}).level || 5}+</span>}
-                      <span className="mt-1 rounded-md bg-gradient-to-b from-[#ffa24a] to-[#e86c1a] px-3 py-1 text-xs font-bold text-white">{r.active ? 'Withdraw' : 'Unavailable'}</span>
-                    </button>
-                  ))}
-                </div>
-                {pick && pick.category === k && <Picker r={pick} onDone={finished} />}
-              </Panel>
-            )}
+
+      <div className="flex gap-1 rounded-xl border border-line bg-ink-800 p-1">
+        {tabs.map(([k, label]) => (
+          <button key={k} type="button" onClick={() => setTab(k)} className={cx('flex-1 rounded-lg py-2 text-[14px] font-semibold transition', cur === k ? 'bg-brand text-white' : 'text-muted hover:text-white')}>{label}</button>
+        ))}
+      </div>
+
+      {cur === 'giftcard' && cat.on ? <GiftCatalog onDone={finished} /> : (
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          {list.map((r) => (
+            <button key={r.id} type="button" disabled={!r.active} onClick={() => setPick(r)}
+              className="group flex items-center gap-3 rounded-xl border border-line bg-ink-800 p-3 text-left transition hover:border-brand-2 hover:bg-ink-700 disabled:opacity-40">
+              <img src={r.logo || payIcon(r.name)} alt="" className="h-9 w-9 flex-none rounded-lg" />
+              <span className="min-w-0"><b className="block truncate text-[14px] text-white">{r.name}</b>
+                <small className="text-[12px] text-muted">{r.active ? 'from ' + fmt.usd(r.denoms[0] || r.minCoins, cpd) : 'Unavailable'}{r.instant && r.active ? ' · ⚡' : ''}</small></span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <section>
+        <h2 className="mb-2 text-[15px] font-bold text-white">History</h2>
+        {wd.length ? (
+          <div className="overflow-hidden rounded-xl border border-line bg-ink-800">
+            {hist.map((x) => (
+              <div key={x.id} className="flex items-start justify-between gap-3 border-b border-line/60 px-4 py-3 last:border-0">
+                <div className="min-w-0"><b className="block truncate text-[14px] text-white">{x.rewardName}</b><small className="text-[12px] text-muted">{fmt.dt(x.requested)}</small><div className="mt-0.5 text-[12.5px]"><PayRef w={x} /></div></div>
+                <div className="flex flex-none flex-col items-end gap-1"><b className="text-[14px] text-white">{fmt.money(x.usd)}</b><Badge s={x.status} /></div>
+              </div>
+            ))}
+            {wd.length > 5 && <button type="button" onClick={() => setAll(!all)} className="w-full py-2.5 text-[13px] font-semibold text-sky hover:bg-white/5">{all ? 'Show less' : 'Show all (' + wd.length + ')'}</button>}
           </div>
-        );
-      })}
-      <Panel title="Withdrawal History" pad={false}>
-        <Table head={['Date', 'Method', 'Points', 'Value', 'Status', 'Details']} rows={wd.map((x) => [fmt.dt(x.requested), x.rewardName, fmt.c(x.coins), fmt.money(x.usd), <Badge key="s" s={x.status} />, <PayRef key="p" w={x} />])} empty="No withdrawals yet." />
-      </Panel>
-    </>
+        ) : <p className="text-[13.5px] text-muted">No withdrawals yet.</p>}
+      </section>
+
+      <Modal open={!!pick} title={pick ? pick.name : ''} onClose={() => setPick(null)}>{pick && <Picker key={pick.id} r={pick} onDone={finished} />}</Modal>
+    </div>
   );
 }
 
@@ -84,18 +94,17 @@ function Picker({ r, onDone }) {
     } catch (e) { setMsg(e.message); setBusy(false); }
   }
   return (
-    <div ref={ref} className="mt-4 rounded-xl border border-line bg-[#0f2741] p-4">
-      <h3 className="mb-2 text-base font-bold text-white">{r.name}</h3>
+    <div ref={ref} className="flex flex-col gap-1">
       {r.instant && <div className="mb-3"><Msg kind={user.level >= ins.level ? 'ok' : 'info'} text={user.level >= ins.level ? '⚡ Instant payout — sent to your wallet in minutes; the transaction hash shows in your history.' : '⚡ Instant crypto unlocks at level ' + ins.level + ' (you are level ' + user.level + '). Until then it is sent manually.'} /></div>}
       <Denoms opts={opts} sel={sel} onPick={(d) => { setCustom(''); setSel(d); }} label={(d) => [fmt.usd(d, cpd), fmt.c(d) + ' pts']} />
       {!r.denoms.length && <div className="mt-2 flex items-center gap-2 text-[13px] text-muted">Custom (points): <input type="number" min={r.minCoins} step="1" value={custom} className="!w-[130px]" onChange={(e) => { setCustom(e.target.value); if (Number(e.target.value)) setSel(Number(e.target.value)); }} /></div>}
       <div className="mt-3 flex flex-wrap items-end gap-3">
-        <div className="min-w-[170px] text-[13.5px]"><Row k="Value" v={fmt.usd(sel, cpd)} /><Row k="Fee" v={fmt.c(r.feeCoins) + ' pts'} /><Row k="Total" v={<span className="text-gold">{fmt.c(sel + r.feeCoins)} pts</span>} /></div>
-        <div className="flex min-w-[200px] flex-1 flex-col gap-2">
+        <div className="w-full text-[13.5px]"><Row k="Value" v={fmt.usd(sel, cpd)} /><Row k="Fee" v={fmt.c(r.feeCoins) + ' pts'} /><Row k="Total" v={<span className="text-gold">{fmt.c(sel + r.feeCoins)} pts</span>} /></div>
+        <div className="flex w-full flex-col gap-2">
           {r.field ? <label className="text-[13px] font-semibold">{r.field}<input value={addr} onChange={(e) => setAddr(e.target.value)} required className="mt-1" /></label> : <span className="text-[13px] text-muted">Your code appears in Withdrawal History.</span>}
           <Msg text={msg} />
         </div>
-        <Button kind="orange" size="lg" busy={busy} onClick={buy}>Request Withdrawal</Button>
+        <Button kind="orange" size="lg" className="w-full" busy={busy} onClick={buy}>Request Withdrawal</Button>
       </div>
     </div>
   );
@@ -127,9 +136,9 @@ function GiftCatalog({ onDone }) {
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search gift cards (Visa, Amazon, Starbucks...)" className="mb-3" />
       {err ? <Msg text={err} /> : !list ? <p className="text-muted">Loading gift cards…</p> : list.length ? (
         <>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             {list.map((x) => (
-              <button key={x.code} type="button" onClick={() => setBrand(x)} className={cx('flex flex-col items-center gap-2 rounded-xl border bg-[#0f2741] p-2.5', brand && brand.code === x.code ? 'border-brand-2 ring-2 ring-brand-2/40' : 'border-line hover:border-line-strong')}>
+              <button key={x.code} type="button" onClick={() => setBrand(x)} className="flex flex-col items-center gap-2 rounded-xl border border-line bg-ink-800 p-2.5 hover:border-brand-2">
                 <div className="flex h-14 w-full items-center justify-center rounded-lg bg-white">{x.image ? <img src={x.image} alt={x.name} loading="lazy" className="max-h-12 max-w-[92%]" /> : <b className="text-[#333]">{x.name}</b>}</div>
                 <b className="text-[13px] text-white">{x.name}</b>
               </button>
@@ -138,7 +147,7 @@ function GiftCatalog({ onDone }) {
           {list.length < total && <div className="mt-3 text-center"><Button kind="ghost" busy={more} onClick={() => { setMore(true); load(q, list.length, list); }}>Show more ({total - list.length})</Button></div>}
         </>
       ) : <p className="text-muted">No gift cards match.</p>}
-      {brand && <GiftPick key={brand.code} code={brand.code} onDone={onDone} />}
+      <Modal open={!!brand} title={brand ? brand.name : ''} onClose={() => setBrand(null)}>{brand && <GiftPick key={brand.code} code={brand.code} onDone={(t) => { setBrand(null); onDone(t); }} />}</Modal>
     </>
   );
 }
@@ -162,18 +171,18 @@ function GiftPick({ code, onDone }) {
     catch (e) { setMsg(e.message); setBusy(false); }
   }
   return (
-    <div ref={ref} className="mt-4 rounded-xl border border-line bg-[#0f2741] p-4">
-      <div className="mb-3 flex items-center gap-3">{b.image && <div className="rounded-md bg-white px-2 py-1"><img src={b.image} alt="" className="h-8" /></div>}<h3 className="text-base font-bold text-white">{b.name}</h3></div>
+    <div ref={ref} className="flex flex-col gap-1">
+      {b.image && <div className="mb-2 self-start rounded-md bg-white px-2 py-1"><img src={b.image} alt="" className="h-8" /></div>}
       <Denoms opts={opts} sel={sel} onPick={(v) => { setCustom(''); setSel(v); }} label={(v) => ['$' + v, fmt.c(pts(v)) + ' pts']} />
       {b.range && <div className="mt-2 flex items-center gap-2 text-[13px] text-muted">Other amount (${b.range.min}–${b.range.max}): <input type="number" min={b.range.min} max={b.range.max} step="0.01" value={custom} className="!w-[110px]" onChange={(e) => { setCustom(e.target.value); const v = Number(e.target.value); if (v >= b.range.min && v <= b.range.max) setSel(Math.round(v * 100) / 100); }} /></div>}
       <div className="mt-3 flex flex-wrap items-end gap-3">
-        <div className="min-w-[170px] text-[13.5px]"><Row k="Card value" v={'$' + Number(sel).toFixed(2)} /><Row k="Cost" v={<span className="text-gold">{fmt.c(pts(sel))} pts</span>} /></div>
-        <div className="flex min-w-[200px] flex-1 flex-col gap-1 text-[12.5px] text-muted">
+        <div className="w-full text-[13.5px]"><Row k="Card value" v={'$' + Number(sel).toFixed(2)} /><Row k="Cost" v={<span className="text-gold">{fmt.c(pts(sel))} pts</span>} /></div>
+        <div className="flex w-full flex-col gap-1 text-[12.5px] text-muted">
           <span>You get a link to reveal your code, by email to <b className="text-soft">{user.email}</b> and in Withdrawal History.</span>
           {b.disclaimer && <span className="text-[11px]">{b.disclaimer}</span>}
           <Msg text={msg} />
         </div>
-        <Button kind="orange" size="lg" busy={busy} onClick={buy}>Request Gift Card</Button>
+        <Button kind="orange" size="lg" className="w-full" busy={busy} onClick={buy}>Request Gift Card</Button>
       </div>
     </div>
   );
