@@ -39,7 +39,7 @@ function Inner({ id }) {
           <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" /></svg>
         </a>
       </div>
-      {w.embed ? <iframe src={w.url} title={w.name} className="block h-[calc(100vh-190px)] min-h-[520px] w-full border-0 bg-[#0b1626] md:rounded-b-xl" />
+      {w.embed ? <iframe src={w.url} title={w.name} className="block h-[calc(100vh-190px)] min-h-[520px] w-full border-0 bg-[#0d0d0f] md:rounded-b-xl" />
         : <div className="p-10 text-center"><p className="mb-4 text-muted">{w.name} opens in its own tab.</p><a href={w.url} target="_blank" rel="noopener" className="inline-block rounded-[10px] bg-gradient-to-b from-[#5cc061] to-[#2e8b3a] px-6 py-3 font-bold !text-white">Open {w.name}</a></div>}
     </div>
   );

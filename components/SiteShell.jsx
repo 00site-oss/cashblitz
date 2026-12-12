@@ -20,7 +20,7 @@ export default function SiteShell({ children }) {
     <div className="pb-20 md:pb-0">
       <div className="mx-auto max-w-[1100px] px-2.5 md:px-4">
         <Header />
-        <nav className="hidden overflow-hidden rounded-t-xl border border-b-0 border-white/10 bg-[#132c4a]/80 md:block">
+        <nav className="hidden overflow-hidden rounded-t-xl border border-b-0 border-white/10 bg-[#19191b]/80 md:block">
           <div className="no-scrollbar flex gap-1 overflow-x-auto px-2 py-1.5">
             {NAV.map(([h, label, ic]) => (
               <Link key={h} href={h} className={cx('flex flex-none items-center gap-2 rounded-lg px-3 py-2 text-[13.5px] font-medium transition',
@@ -40,7 +40,7 @@ export default function SiteShell({ children }) {
           </div>
         </nav>
         <PayoutStrip />
-        <main className="rounded-b-xl border border-t-0 border-white/10 bg-[#163352]/80 px-3 py-4 shadow-[0_16px_40px_rgb(0_0_0/.3)] md:px-5 md:py-5">{children}</main>
+        <main className="rounded-b-xl border border-t-0 border-white/10 bg-[#1c1c1e]/80 px-3 py-4 shadow-[0_16px_40px_rgb(0_0_0/.3)] md:px-5 md:py-5">{children}</main>
         <Footer />
       </div>
       <MobileNav ev={ev} />
@@ -56,18 +56,18 @@ function MobileNav({ ev }) {
   const { chat, setChat } = useApp();
   const tab = (key, label, ic, on, extra) => (
     <span className="flex flex-col items-center gap-1">
-      <span className={cx('flex h-8 w-14 items-center justify-center rounded-full transition', on ? (extra || 'bg-white text-[#0f2440]') : '')}><Icon name={ic} className="h-[19px] w-[19px]" /></span>
+      <span className={cx('flex h-8 w-14 items-center justify-center rounded-full transition', on ? (extra || 'bg-white text-[#151517]') : '')}><Icon name={ic} className="h-[19px] w-[19px]" /></span>
       <span className={cx('text-[11px] font-semibold', on ? 'text-white' : '')}>{label}</span>
     </span>
   );
   const item = 'flex flex-1 justify-center pt-2 pb-1.5 !text-muted';
   const L = (h, label, ic) => { const on = !chat && active(path, h); return <Link key={h} href={h} onClick={() => setChat(false)} className={item}>{tab(h, label, ic, on)}</Link>; };
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-[96] flex items-end border-t border-white/10 bg-[#0f2440]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+    <nav className="fixed inset-x-0 bottom-0 z-[96] flex items-end border-t border-white/10 bg-[#151517]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
       {L('/earn', 'Earn', 'coins')}
       {L('/daily', 'Rewards', 'gift')}
       <Link href="/cashout" onClick={() => setChat(false)} className="flex flex-1 flex-col items-center pb-1.5 !text-muted">
-        <span className={cx('-mt-6 mb-1 flex h-[52px] w-[52px] items-center justify-center rounded-full border-4 border-[#0f2440] bg-gradient-to-b from-[#ffd451] to-[#f0a513] shadow-[0_6px_18px_rgb(240_165_19/.45)]', !chat && active(path, '/cashout') && 'ring-2 ring-white/70')}>
+        <span className={cx('-mt-6 mb-1 flex h-[52px] w-[52px] items-center justify-center rounded-full border-4 border-[#151517] bg-gradient-to-b from-[#ffd451] to-[#f0a513] shadow-[0_6px_18px_rgb(240_165_19/.45)]', !chat && active(path, '/cashout') && 'ring-2 ring-white/70')}>
           <Icon name="wallet" className="h-6 w-6 text-[#3b2a00]" />
         </span>
         <span className={cx('text-[11px] font-semibold', !chat && active(path, '/cashout') && 'text-white')}>Cash out</span>
@@ -102,7 +102,7 @@ function Header() {
             <svg viewBox="0 0 24 24" className="hidden h-4 w-4 fill-muted md:block"><path d="M7 10l5 5 5-5z" /></svg>
           </button>
           {menu && (
-            <div className="absolute right-0 top-11 z-50 w-56 rounded-xl border border-white/10 bg-[#18375a] p-1.5 shadow-2xl md:top-12" onClick={() => setMenu(false)}>
+            <div className="absolute right-0 top-11 z-50 w-56 rounded-xl border border-white/10 bg-[#1e1e20] p-1.5 shadow-2xl md:top-12" onClick={() => setMenu(false)}>
               <div className="mb-1 border-b border-line px-2.5 pb-2.5 pt-1.5"><b className="block text-white">{user.username}</b><small className="text-muted">Level {user.level}{user.role === 'admin' ? ' · Admin' : ''}</small></div>
               {[['/dashboard', 'Dashboard', 'home'], ['/account', 'My Account', 'user'], ['/cashout', 'Cash Out', 'wallet'], ['/help', 'Help & Support', 'help']].concat(user.role === 'admin' ? [['/admin', 'Admin Panel', 'shield']] : []).map(([h, l, ic]) => (
                 <Link key={h} href={h} className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] !text-soft hover:bg-white/5 hover:!text-white"><Icon name={ic} className="h-4 w-4 text-[#7fbfee]" />{l}</Link>
@@ -111,7 +111,7 @@ function Header() {
             </div>
           )}
           {bell && (
-            <div className="absolute right-0 top-11 z-50 max-h-[60vh] w-[min(320px,90vw)] overflow-y-auto rounded-xl border border-white/10 bg-[#18375a] p-2 shadow-2xl md:top-12">
+            <div className="absolute right-0 top-11 z-50 max-h-[60vh] w-[min(320px,90vw)] overflow-y-auto rounded-xl border border-white/10 bg-[#1e1e20] p-2 shadow-2xl md:top-12">
               {bell.length ? bell.map((n, i) => <div key={i} className="border-b border-line/60 px-2 py-2 last:border-0"><b className="text-[13px] text-white">{n.title}</b><p className="text-[12.5px] text-muted">{n.text}</p><small className="text-[11px] text-muted/70">{fmt.ago(n.date)}</small></div>) : <p className="p-3 text-sm text-muted">No notifications yet.</p>}
             </div>
           )}
@@ -130,7 +130,7 @@ function PayoutStrip() {
   const { stats } = useApp();
   const list = (stats && stats.withdrawals) || [];
   return (
-    <div className="flex items-center gap-3 border-x border-b border-t border-white/10 bg-[#11284a]/70 px-3 py-1.5 max-md:rounded-t-xl md:border-t md:px-4">
+    <div className="flex items-center gap-3 border-x border-b border-t border-white/10 bg-[#18181a]/70 px-3 py-1.5 max-md:rounded-t-xl md:border-t md:px-4">
       <span className="flex flex-none items-center gap-1.5 text-[12px] text-muted"><i className="live-dot h-1.5 w-1.5 rounded-full bg-green-500" /><span className="hidden md:inline">Recent payouts</span></span>
       <div className="no-scrollbar flex gap-4 overflow-x-auto">
         {list.length ? list.slice(0, 8).map((w, i) => (
@@ -173,7 +173,7 @@ function AuthModal() {
   }
   return (
     <Modal open title={join ? 'Create your free account' : 'Welcome back'} onClose={() => openAuth(null)}>
-      <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-[#0f2741] p-1">
+      <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-[#151517] p-1">
         {[['login', 'Login'], ['join', 'Register']].map(([k, l]) => <button key={k} type="button" onClick={() => { setMsg(''); openAuth(k); }} className={cx('rounded-lg py-2 text-sm font-bold', auth === k ? 'bg-brand text-white' : 'text-muted hover:text-white')}>{l}</button>)}
       </div>
       <form onSubmit={submit} className="flex flex-col gap-3" key={auth}>

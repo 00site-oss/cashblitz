@@ -27,7 +27,7 @@ function Inner() {
         <p className="mb-3">Earn <b className="text-gold">{r.percent}%</b> of every offer your referrals complete — for life, at no cost to them.</p>
         <b className="mb-1.5 block text-[13px] text-white">Your referral link</b><Copy value={link} />
         <b className="mb-1.5 mt-4 block text-[13px] text-white">Banner for forums &amp; websites</b>
-        <div className="mb-2 rounded-xl bg-[#0f2741] p-4 text-center"><img src="/images/logo-cb.png" alt="" className="mx-auto h-[60px]" /></div>
+        <div className="mb-2 rounded-xl bg-[#151517] p-4 text-center"><img src="/images/logo-cb.png" alt="" className="mx-auto h-[60px]" /></div>
         <Copy value={banner} />
         <div className="mt-4 grid grid-cols-2 gap-2.5 md:grid-cols-4">
           {[['Referrals', r.list.length], ['Earned', fmt.c(r.total) + ' pts'], ['Value', fmt.usd(r.total, cpd)], ['Commission', r.percent + '%']].map(([l, v]) => <div key={l} className="rounded-xl border border-line bg-black/15 p-3"><span className="text-[12px] text-muted">{l}</span><b className="block text-lg text-white">{v}</b></div>)}

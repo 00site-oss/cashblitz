@@ -36,7 +36,7 @@ export default function AdminShell({ children }) {
   return (
     <Ctx.Provider value={{ me, stats, refresh, cpd: me.coinsPerDollar || 1000 }}>
       <div className="flex min-h-screen">
-        <aside className={cx('fixed inset-y-0 left-0 z-50 flex w-[230px] flex-col overflow-y-auto border-r border-line bg-[#0e2238] p-3 transition-transform md:sticky md:top-0 md:h-screen md:translate-x-0', open ? 'translate-x-0' : '-translate-x-full')}>
+        <aside className={cx('fixed inset-y-0 left-0 z-50 flex w-[230px] flex-col overflow-y-auto border-r border-line bg-[#131315] p-3 transition-transform md:sticky md:top-0 md:h-screen md:translate-x-0', open ? 'translate-x-0' : '-translate-x-full')}>
           <Link href="/admin" className="mb-3 flex items-center gap-2 px-2 py-1"><img src="/images/logo-cb.png" alt="CashBlitz" className="h-7 w-auto" /><span className="rounded bg-brand px-1.5 text-[11px] font-bold text-white">Admin</span></Link>
           {GROUPS.map(([g, items], i) => (
             <div key={i}>
@@ -54,7 +54,7 @@ export default function AdminShell({ children }) {
         </aside>
         {open && <div className="fixed inset-0 z-40 bg-black/50 md:hidden" onClick={() => setOpen(false)} />}
         <div className="min-w-0 flex-1">
-          <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-[#0f2744]/95 px-4 py-3 backdrop-blur">
+          <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-[#161618]/95 px-4 py-3 backdrop-blur">
             <button type="button" onClick={() => setOpen(true)} className="rounded-md p-1.5 text-white hover:bg-white/10 md:hidden" aria-label="Menu"><Icon name="list" className="h-5 w-5" /></button>
             <h1 className="flex-1 text-lg font-bold text-white">{mt ? mt[1] : 'Admin'}</h1>
             <a href="/" target="_blank" rel="noopener" className="rounded-lg border border-line px-3 py-1.5 text-xs font-bold !text-soft hover:bg-white/5">View site</a>

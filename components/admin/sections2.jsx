@@ -324,7 +324,7 @@ export function Settings() {
         </details>
       ))}
       <p className="text-[13px] text-muted">Gift cards and the spin event have their own pages in the menu.</p>
-      <div className="sticky bottom-0 flex items-center gap-3 rounded-xl border border-line bg-[#0f2744]/95 p-3 backdrop-blur"><Button kind="green" type="submit">Save settings</Button>{m && <Msg kind={m.k} text={m.t} />}</div>
+      <div className="sticky bottom-0 flex items-center gap-3 rounded-xl border border-line bg-[#161618]/95 p-3 backdrop-blur"><Button kind="green" type="submit">Save settings</Button>{m && <Msg kind={m.k} text={m.t} />}</div>
     </form>
   );
 }

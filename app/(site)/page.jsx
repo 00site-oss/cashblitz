@@ -43,7 +43,7 @@ export default function Home() {
           {/* live card */}
           <div className="rise relative mx-auto w-full max-w-[380px]" style={{ animationDelay: '.15s' }}>
             <div className="absolute -inset-1 rounded-[22px] bg-gradient-to-br from-[#4f9be0]/60 via-transparent to-[#ffc83d]/50 blur-md" />
-            <div className="relative rounded-[20px] border border-white/10 bg-[#0e2340]/90 p-4 shadow-2xl backdrop-blur">
+            <div className="relative rounded-[20px] border border-white/10 bg-[#141416]/90 p-4 shadow-2xl backdrop-blur">
               <div className="mb-3 flex items-center justify-between"><b className="flex items-center gap-2 text-[14px] text-white"><i className="live-dot h-2 w-2 rounded-full bg-green-500" />Live payouts</b><span className="text-[11.5px] text-muted">updated every minute</span></div>
               {pays.length ? pays.slice(0, 5).map((w, i) => (
                 <div key={i} className="rise flex items-center gap-3 border-b border-white/5 py-2.5 last:border-0" style={{ animationDelay: 0.25 + i * 0.08 + 's' }}>
@@ -66,7 +66,7 @@ export default function Home() {
           <div className="pointer-events-none absolute left-[16%] right-[16%] top-[34px] hidden h-px bg-gradient-to-r from-transparent via-[#4f9be0]/60 to-transparent md:block" />
           {STEPS.map(([ic, t, d], i) => (
             <div key={t} className="relative flex flex-col items-center text-center">
-              <span className="relative mb-3 flex h-[68px] w-[68px] items-center justify-center rounded-2xl border border-[#4f9be0]/40 bg-gradient-to-b from-[#24507c] to-[#16365a] text-sky shadow-[0_0_30px_rgb(79_155_224/.25)]">
+              <span className="relative mb-3 flex h-[68px] w-[68px] items-center justify-center rounded-2xl border border-[#4f9be0]/40 bg-gradient-to-b from-[#2c2c2e] to-[#1e1e20] text-sky shadow-[0_0_30px_rgb(79_155_224/.25)]">
                 <Icon name={ic} className="h-8 w-8" />
                 <i className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-gold text-[12px] font-black not-italic text-[#3b2a00]">{i + 1}</i>
               </span>
@@ -80,8 +80,8 @@ export default function Home() {
       <section className="-mx-3 overflow-hidden md:-mx-5">
         <p className="mb-3 text-center text-[12px] font-bold uppercase tracking-[.18em] text-muted">Cash out your way</p>
         <div className="relative">
-          <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-16 bg-gradient-to-r from-[#183757] to-transparent" />
-          <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-16 bg-gradient-to-l from-[#183757] to-transparent" />
+          <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-16 bg-gradient-to-r from-[#1e1e20] to-transparent" />
+          <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-16 bg-gradient-to-l from-[#1e1e20] to-transparent" />
           <div className="marquee flex w-max gap-3">
             {PAYS.concat(PAYS).map(([ic, n], i) => (
               <span key={i} className="flex flex-none items-center gap-2.5 rounded-full border border-line bg-ink-800 py-2 pl-2 pr-4"><img src={'/images/' + ic} alt="" className="h-7 w-7 rounded-md" /><b className="text-[14px] text-white">{n}</b></span>
@@ -91,7 +91,7 @@ export default function Home() {
       </section>
 
       {/* final CTA */}
-      <section className="relative overflow-hidden rounded-2xl border border-gold/30 bg-gradient-to-r from-[#2a5a8f] via-[#1f4774] to-[#3a3a1a] p-6 md:p-8">
+      <section className="relative overflow-hidden rounded-2xl border border-gold/30 bg-gradient-to-r from-[#323234] via-[#272729] to-[#3a3a1a] p-6 md:p-8">
         <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-gold/25 blur-3xl" />
         <div className="relative flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
           <div><h2 className="text-[22px] font-extrabold text-white md:text-[26px]">{user ? 'New offers are waiting.' : 'Your first dollar is closer than you think.'}</h2><p className="mt-1 text-soft">{user ? 'Fresh tasks every day — the faster you start, the sooner you cash out.' : 'Join free and get a sign-up bonus right away.'}</p></div>

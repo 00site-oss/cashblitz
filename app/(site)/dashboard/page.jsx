@@ -29,7 +29,7 @@ function Inner() {
     <>
       <Notice />
       <div className="grid gap-3 md:grid-cols-[1.3fr_1fr]">
-        <Card className="bg-gradient-to-br from-[#2560a0] to-[#173d68] p-5">
+        <Card className="bg-gradient-to-br from-[#2560a0] to-[#222224] p-5">
           <span className="text-[13px] text-[#cfe3f7]">Your balance</span>
           <b className="block text-[34px] font-extrabold leading-tight text-white">{fmt.usd(user.balance, cpd)}</b>
           <small className="text-[13px] text-[#cfe3f7]">{fmt.c(user.balance)} points</small>

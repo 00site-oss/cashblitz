@@ -66,11 +66,11 @@ export default function EventPage() {
   return (
     <div className="mx-auto flex max-w-[900px] flex-col gap-4">
       <h1 className="flex items-center justify-center gap-2.5 text-center text-[26px] font-extrabold text-gold md:text-[32px]"><Icon name="spark" className="h-6 w-6" />{ev.name}<Icon name="spark" className="h-6 w-6" /></h1>
-      <div className="overflow-hidden rounded-2xl border border-gold/35 bg-gradient-to-b from-[#1d3a5e] to-[#10243d] p-4 shadow-[0_0_40px_rgb(255_200_61/.12)]">
-        <div ref={reel} className={'relative overflow-hidden rounded-xl border border-line bg-[#0a1a2d] py-5 transition ' + (hit ? 'ring-4 ring-gold/60' : '')}>
+      <div className="overflow-hidden rounded-2xl border border-gold/35 bg-gradient-to-b from-[#212123] to-[#141416] p-4 shadow-[0_0_40px_rgb(255_200_61/.12)]">
+        <div ref={reel} className={'relative overflow-hidden rounded-xl border border-line bg-[#0e0e10] py-5 transition ' + (hit ? 'ring-4 ring-gold/60' : '')}>
           <div ref={strip} className="flex w-max gap-3 will-change-transform">
             {tiles.map(([i, v]) => { const [name, c] = tier(v); return (
-              <div key={i} className={'flex h-[132px] w-[116px] flex-none flex-col items-center justify-center gap-1 rounded-xl border-2 bg-gradient-to-b from-[#1c3656] to-[#122842] transition ' + (win === i ? 'scale-105' : '')}
+              <div key={i} className={'flex h-[132px] w-[116px] flex-none flex-col items-center justify-center gap-1 rounded-xl border-2 bg-gradient-to-b from-[#1e1e20] to-[#161618] transition ' + (win === i ? 'scale-105' : '')}
                 style={{ borderColor: win === i ? c : c + '55', boxShadow: win === i ? '0 0 26px ' + c : 'inset 0 -26px 30px -18px ' + c + '88' }}>
                 <Coin /><b className="text-[17px] text-white">{fmt.c(v)}</b><small className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: c }}>{name}</small>
               </div>
@@ -79,7 +79,7 @@ export default function EventPage() {
           <span className="pointer-events-none absolute inset-y-0 left-1/2 w-[3px] -translate-x-1/2 bg-gold shadow-[0_0_14px_#ffc83d]" />
           <span className="pointer-events-none absolute left-1/2 top-0 -translate-x-1/2 border-x-[10px] border-t-[12px] border-x-transparent border-t-gold" />
           <span className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 border-x-[10px] border-b-[12px] border-x-transparent border-b-gold" />
-          <span className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-[#0a1a2d] to-transparent" /><span className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-[#0a1a2d] to-transparent" />
+          <span className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-[#0e0e10] to-transparent" /><span className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-[#0e0e10] to-transparent" />
         </div>
         <div className="mt-4 flex flex-col items-center gap-1.5 text-center text-[14px]">
           <Button kind="gold" size="lg" className="min-w-[180px]" disabled={spinning || (user && !m.spinsLeft)} onClick={spin}>{spinning ? 'Spinning…' : user ? 'Spin' : 'Log in to spin'}</Button>

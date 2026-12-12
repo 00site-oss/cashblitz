@@ -102,7 +102,7 @@ export function Loading({ text = 'Loading…' }) { return <p className="py-10 te
 export function ErrorBox({ error }) { return error ? <div className="py-6"><Msg text={error} /></div> : null; }
 
 export function Bar({ pct, className }) {
-  return <div className={cx('h-2.5 overflow-hidden rounded-full border border-line bg-[#0f2741]', className)}><div className="h-full rounded-full bg-gradient-to-r from-[#7fd6ff] to-[#2a78c8]" style={{ width: Math.max(0, Math.min(100, pct)) + '%' }} /></div>;
+  return <div className={cx('h-2.5 overflow-hidden rounded-full border border-line bg-[#151517]', className)}><div className="h-full rounded-full bg-gradient-to-r from-[#7fd6ff] to-[#2a78c8]" style={{ width: Math.max(0, Math.min(100, pct)) + '%' }} /></div>;
 }
 
 /** Collects named inputs of a form into an object. */
